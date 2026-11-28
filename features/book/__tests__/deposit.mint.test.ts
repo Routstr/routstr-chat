@@ -85,6 +85,24 @@ it("restores the coins when the mint's answer is lost", async () => {
   expect(await kit.coinStates(coins, MINT)).toEqual(coins.map(() => "UNSPENT"));
 });
 
+it("refuses an invoice that asks more than the top-up, before it is written down", async () => {
+  const big = await kit.invoice(500);
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await real(input, init);
+    if (!String(input).endsWith("/v1/mint/quote/bolt11")) return res;
+    return Response.json({ ...(await res.json()), request: big });
+  }) as typeof fetch;
+  try {
+    await expect(executor().deposit(MINT, 100)).rejects.toThrow(
+      "The mint asked 500 sats for 100 sats, so nothing was paid."
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  expect(journal.list("alice")).toEqual([]);
+});
+
 it.each([
   ["before the mint was asked", false],
   ["after the mint signed but before the answer was read", true],

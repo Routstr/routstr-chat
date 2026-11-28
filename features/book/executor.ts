@@ -52,6 +52,16 @@ export interface ExecutorDeps {
 
 const newId = () => crypto.randomUUID();
 
+// a bolt11 amount's multiplier, in tenths of a msat
+const STEP = { "": 1e12, m: 1e9, u: 1e6, n: 1e3, p: 1 } as const;
+
+/** The sats a Lightning invoice asks, read from its human-readable part; null when it names none. */
+function invoiceSats(bolt11: string): number | null {
+  const lower = bolt11.toLowerCase();
+  const amount = /^ln[a-z]+?(\d+)([munp]?)$/.exec(lower.slice(0, lower.lastIndexOf("1")));
+  return amount ? (Number(amount[1]) * STEP[amount[2] as keyof typeof STEP]) / 1e4 : null;
+}
+
 /** The coins to spend, or how to read them once this account's lock is held:
  *  coins read before it may already be spent by the operation ahead. */
 type Coins = Proof[] | (() => Promise<Proof[]>);
@@ -864,6 +874,13 @@ export class WalletExecutor {
       forgetWallets(url);
       throw error;
     });
+    // a connected wallet pays what the invoice says, not what was asked
+    const asks = invoiceSats(quote.request);
+    if (asks === null || asks > sats) {
+      throw new Error(
+        `The mint asked ${asks === null ? "an open amount" : `${asks.toLocaleString()} sats`} for ${sats.toLocaleString()} sats, so nothing was paid.`
+      );
+    }
     const expiresAt = quote.expiry ? quote.expiry * 1000 : undefined;
     this.deps.journal.put({
       ...this.held(newId(), url, wallet),
