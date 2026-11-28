@@ -5,6 +5,7 @@ import {
 } from "@cashu/cashu-ts";
 import { WalletExecutor } from "@/features/book/executor";
 import type { Journal } from "@/features/book/journal";
+import { normalizeMintUrl } from "@/features/book/mint";
 import type { MeltOutcome } from "@/features/book/settle";
 import type { ActivityLog, Coin, CoinStore } from "./ports";
 
@@ -114,7 +115,7 @@ export function balancesOf(coins: Coin[]): Record<string, number> {
 /** What a token says, without asking its mint: for a preview before receiving. */
 export function peek(token: string): { mint: string; sats: number } {
   const { mint, amount, unit } = getTokenMetadata(token);
-  return { mint, sats: toSats(amount, unit) };
+  return { mint: normalizeMintUrl(mint), sats: toSats(amount, unit) };
 }
 
 // tokens redeemed in this tab, by account and proofs: asked again, the same

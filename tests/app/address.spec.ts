@@ -22,3 +22,19 @@ test("a ?cashu= link with a token it cannot read says so plainly and leaves the 
   await expect(page.getByText("That does not look like a Cashu token.")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => new URL(page.url()).searchParams.has("cashu")).toBe(false);
 });
+
+// a link from a mint the wallet has not used takes nothing by itself: Add names the mint, and the
+// token is taken only on Receive
+test("a ?cashu= link from a mint the wallet has not used waits on Add for Receive", async ({ page, context, kit, appUrl }) => {
+  await seedAccounts(context, [nip19.nsecEncode(generateSecretKey())]);
+  const token = await kit.mintToken(21, { otherMint: true });
+  await page.goto(`${appUrl}/?cashu=${encodeURIComponent(token)}`);
+  const add = page.getByRole("region", { name: "Add funds", exact: true });
+  await expect(add.getByText(`From ${new URL(kit.env.invoiceMintUrl).host}, a mint you have not used yet.`, { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => new URL(page.url()).searchParams.has("cashu")).toBe(false);
+  expect(new Set(await kit.tokenStates(token))).toEqual(new Set(["UNSPENT"]));
+
+  await add.getByRole("button", { name: "Receive 21 sats" }).click();
+  await expect(add.getByText("Added to your wallet")).toBeVisible();
+  expect(new Set(await kit.tokenStates(token))).toEqual(new Set(["SPENT"]));
+});

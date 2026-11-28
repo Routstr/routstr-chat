@@ -103,10 +103,17 @@ export const v2 = {
   async fund(page: Page, appUrl: string, token: string) {
     const before = await v2.balance(page).catch(() => 0);
     await page.goto(`${appUrl}/?cashu=${encodeURIComponent(token)}`);
-    await until(
-      async () => (await v2.balance(page)) > before,
-      "the balance to grow"
-    );
+    // a token from a mint the wallet has not used waits on Add for Receive
+    const receive = view(page, "add").getByRole("button", { name: /^Receive [\d,]+ sats$/ });
+    let pressed = false;
+    await until(async () => {
+      if (!pressed && (await receive.isVisible()) && (await receive.isEnabled())) {
+        await receive.click();
+        pressed = true;
+      }
+      return (await v2.balance(page)) > before;
+    }, "the balance to grow");
+    if (pressed) await backToChats(page);
   },
 
   /** The sats on this device: the rail's balance less what providers hold

@@ -7,7 +7,7 @@ import { useSession } from "@/features/session/view";
 import { useAccountChat, useAnswering } from "@/features/chat/view";
 import { KeepAliveProvider, useKeepAliveContext } from "@/components/pwa/KeepAliveProvider";
 import { QueryTimeoutModal } from "@/components/QueryTimeoutModal";
-import { peek, usePurse, useWalletCopy } from "@/features/wallet/view";
+import { peek, useMints, usePurse, useWalletCopy } from "@/features/wallet/view";
 import { useAutoRefill } from "@/hooks/useAutoRefill";
 import { RoomProvider } from "./room/RoomProvider";
 import { UiProvider, useUi } from "./ui";
@@ -70,7 +70,8 @@ function Behaviour() {
     replaceQuery((p) => p.delete("tab"));
   }, [tab, isAuthenticated]);
 
-  // ?cashu=<token>: redeem it once, on arrival, then take it out of the address
+  // ?cashu=<token>: redeem it once, on arrival, then take it out of the address; a mint the
+  // wallet has not used yet is named on Add first, and waits for Receive
   const cashuParam = searchParams.get("cashu");
   const redeemed = useRef<string | null>(null);
   useEffect(() => {
@@ -79,10 +80,17 @@ function Behaviour() {
     if (isAuthenticated && isWalletLoading) return;
     redeemed.current = cashuParam;
     const token = cashuParam.trim();
+    let mint: string;
     try {
-      peek(token);
+      mint = peek(token).mint;
     } catch {
       toast.error("That does not look like a Cashu token.");
+      replaceQuery((p) => p.delete("cashu"));
+      return;
+    }
+    if (!useMints.getState().mints.some((m) => m.url === mint)) {
+      window.dispatchEvent(new Event("v2:wallet"));
+      window.dispatchEvent(new CustomEvent("v2:token", { detail: token }));
       replaceQuery((p) => p.delete("cashu"));
       return;
     }

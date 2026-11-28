@@ -20,6 +20,7 @@ const PAID_HOLD = 1500;
 export default function Add({
   reopen,
   clearReopen,
+  token,
   say,
   landing,
   land,
@@ -27,6 +28,7 @@ export default function Add({
 }: {
   reopen: Reopen | null;
   clearReopen: () => void;
+  token: string | null;
   say: (t: string) => void;
   landing: (before: number | null) => void;
   land: () => void;
@@ -97,6 +99,15 @@ export default function Add({
 
   /* ── a Cashu token ─────────────────────────────────────────────────────── */
   const [tok, setTok] = useState<{ text: string; state: "idle" | "busy" | "failed" | "waiting" | "done"; got?: number }>({ text: "", state: "idle" });
+  // a link's token opens on the Cashu token tab
+  const [handed, setHanded] = useState<string | null>(null);
+  if (token !== handed) {
+    setHanded(token);
+    if (token) {
+      setTab(1);
+      setTok({ text: token, state: "idle" });
+    }
+  }
 
   // paid: the ring shows, then the card pans home and the digits roll
   const paidT = useRef(0);

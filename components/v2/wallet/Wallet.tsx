@@ -62,6 +62,7 @@ export default memo(function Wallet() {
   const [first, setFirst] = useState(true);
   const [reopen, setReopen] = useState<Reopen | null>(null);
   const [lnPrefill, setLnPrefill] = useState<string | null>(null);
+  const [tokenPrefill, setTokenPrefill] = useState<string | null>(null);
   const [freeze, setFreeze] = useState<number | null>(null);
   const [bloom, setBloom] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -76,11 +77,12 @@ export default memo(function Wallet() {
 
   const up: View | "chats" = view === "tokens" ? from : view === "home" ? "chats" : "home";
   const go = useCallback(
-    (v: View, opts: { reopen?: Reopen | null; ln?: string | null } = {}) => {
+    (v: View, opts: { reopen?: Reopen | null; ln?: string | null; token?: string } = {}) => {
       setFirst(false);
       if (v === "tokens" && view !== "tokens") setFrom(view === "send" ? "send" : "home");
       if (opts.reopen !== undefined) setReopen(opts.reopen);
       if (opts.ln !== undefined) setLnPrefill(opts.ln);
+      if (opts.token !== undefined) setTokenPrefill(opts.token);
       const deeper = ORDER[v] > ORDER[view];
       setView(v);
       if (v !== view) say(PLACE[v]);
@@ -99,8 +101,18 @@ export default memo(function Wallet() {
     return () => window.removeEventListener("v2:gift", gift);
   }, [go]);
 
-  // the card turned away: next time it opens at home
+  // a ?cashu= link from a mint the wallet has not used: Add shows it and waits for Receive
   useEffect(() => {
+    const offer = (e: Event) => go("add", { token: (e as CustomEvent<string>).detail });
+    window.addEventListener("v2:token", offer);
+    return () => window.removeEventListener("v2:token", offer);
+  }, [go]);
+
+  // the card turned away: next time it opens at home
+  const lastSide = useRef(ui.side);
+  useEffect(() => {
+    if (lastSide.current === ui.side) return;
+    lastSide.current = ui.side;
     if (ui.side === "wallet") return;
     const t = window.setTimeout(() => {
       setView("home");
@@ -176,7 +188,7 @@ export default memo(function Wallet() {
             {v === "home" ? (
               <Home go={go} freeze={freeze} bloom={bloom} />
             ) : v === "add" ? (
-              <Add reopen={reopen} clearReopen={() => setReopen(null)} say={say} landing={landing} land={land} toPay={(inv) => go("send", { ln: inv })} />
+              <Add reopen={reopen} clearReopen={() => setReopen(null)} token={tokenPrefill} say={say} landing={landing} land={land} toPay={(inv) => go("send", { ln: inv })} />
             ) : v === "send" ? (
               <Send say={say} toTokens={() => go("tokens")} toAdd={() => go("add")} prefill={lnPrefill} clearPrefill={() => setLnPrefill(null)} />
             ) : v === "gift" ? (
