@@ -679,6 +679,34 @@ test("auto-refill from a connected wallet pays once, though the app is open in t
   wallet.close();
 });
 
+// auto-refill tops up where the provider about to be paid takes it, as Add does, even while the
+// active mint is another one, because only it holds sats
+test("auto-refill tops up a mint the provider takes, not the active one it does not take", async ({ page, context, kit, appUrl }) => {
+  const wallet = await nwcWallet(kit.env.relayUrl, 500);
+  const quotes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/v1/mint/quote/bolt11")) quotes.push(new URL(r.url()).origin);
+  });
+  await seedAccounts(context, [newKey()]);
+  await v2.open(page, appUrl);
+  await v2.receive(page, await kit.mintToken(50));
+  await v2.makeToken(page, 50);
+  await v2.receive(page, await kit.mintToken(21, { otherMint: true }));
+  const active = () => page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("wallet-mints:"))?.[1] ?? "");
+  await expect.poll(async () => JSON.parse(await active()).state.activeMintUrl).toBe(new URL(kit.env.invoiceMintUrl).origin);
+
+  await page.evaluate((nwcUrl) => {
+    localStorage.setItem("bc:config", JSON.stringify({ connectorName: "Kit wallet", connectorType: "nwc.generic", nwcUrl }));
+    localStorage.setItem("auto_refill_nwc_settings", JSON.stringify({ enabled: true, threshold: 100, amount: 100 }));
+  }, wallet.url);
+  await page.reload();
+  await v2.ready(page);
+  await expect.poll(() => wallet.paid.length, { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => v2.balance(page), { timeout: 20_000 }).toBe(121);
+  expect(quotes).toEqual([new URL(kit.env.mintUrl).origin]);
+  wallet.close();
+});
+
 // the older app kept one history per device: signed out it is no one's to see, and the first key
 // that signs in here takes it
 test("signed out, the wallet shows no history an older app left on the device, and the first key takes it", async ({ page, context, kit, appUrl }) => {

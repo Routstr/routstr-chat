@@ -12,7 +12,6 @@ import Composer from "./composer/Composer";
 import { land } from "./composer/landing";
 import ModelPicker from "./picker/ModelPicker";
 import Palette from "./palette/Palette";
-import { ChatModelProvider } from "./useChatModel";
 import Settings from "./settings/Settings";
 import Greeting, { Resume } from "./Greeting";
 import { useCountUp, useMoney } from "./useMoney";
@@ -281,24 +280,22 @@ export default function Shell() {
   }, [answering, room]);
 
   return (
-    <ChatModelProvider>
-      <div className="v2">
-        <div
-          className="room"
-          ref={roomEl}
-          data-drawer={ui.drawer ? "open" : undefined}
-          // a phone: a sheet over the panel lets the panel step back into the room
-          data-back={phone && (ui.picker || ui.palette) ? "" : undefined}
-        >
-          <Rail />
-          <div className="drawer-veil" onClick={() => ui.setDrawer(false)} aria-hidden="true" />
-          <Panel />
-        </div>
-        <ModelPicker />
-        <Palette />
-        <Settings />
+    <div className="v2">
+      <div
+        className="room"
+        ref={roomEl}
+        data-drawer={ui.drawer ? "open" : undefined}
+        // a phone: a sheet over the panel lets the panel step back into the room
+        data-back={phone && (ui.picker || ui.palette) ? "" : undefined}
+      >
+        <Rail />
+        <div className="drawer-veil" onClick={() => ui.setDrawer(false)} aria-hidden="true" />
+        <Panel />
       </div>
-    </ChatModelProvider>
+      <ModelPicker />
+      <Palette />
+      <Settings />
+    </div>
   );
 }
 

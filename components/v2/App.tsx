@@ -14,6 +14,7 @@ import { UiProvider, useUi } from "./ui";
 import { showQuery } from "./address";
 import { OpenChatProvider, useOpenChat } from "./openChat";
 import { MoneyProvider, useMoney } from "./useMoney";
+import { ChatModelProvider } from "./useChatModel";
 import { useEnsureAccount } from "./useEnsureAccount";
 import Shell from "./Shell";
 import Boot from "./Boot";
@@ -122,8 +123,10 @@ function Content() {
         <UiProvider>
           <OpenChatProvider>
             <MoneyProvider>
-              <Shell />
-              <Behaviour />
+              <ChatModelProvider>
+                <Shell />
+                <Behaviour />
+              </ChatModelProvider>
             </MoneyProvider>
           </OpenChatProvider>
         </UiProvider>

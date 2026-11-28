@@ -6,6 +6,7 @@ import type { SessionService } from "@/features/session/service";
 import { RoomProvider } from "@/components/v2/room/RoomProvider";
 import { UiProvider } from "@/components/v2/ui";
 import { OpenChatProvider } from "@/components/v2/openChat";
+import { ChatModelProvider } from "@/components/v2/useChatModel";
 import { FakeChatProvider } from "@/components/v2/lab/FakeChat";
 import { labHistory } from "./labHistory";
 import { labCatalog, labChat } from "./labChat";
@@ -59,7 +60,9 @@ export default function Lab() {
             <UiProvider>
               {/* the lab names its chat with ?chat= and leaves the address alone */}
               <OpenChatProvider initial={labOpen()}>
-                <Shell />
+                <ChatModelProvider>
+                  <Shell />
+                </ChatModelProvider>
                 <LabBoot />
               </OpenChatProvider>
             </UiProvider>
