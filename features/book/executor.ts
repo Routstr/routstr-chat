@@ -103,6 +103,16 @@ const unitOf = (proof: Proof) => (proof as { unit?: string }).unit;
 const inUnit = (proofs: Proof[], unit: string) =>
   proofs.filter((p) => (unitOf(p) ?? unit) === unit);
 
+/** What a token holds. One in a unit that is not bitcoin (usd, eur) is refused
+ *  before it is written down or swapped: no screen could count or spend it. */
+const readToken = (token: string) => {
+  const meta = getTokenMetadata(token);
+  if (meta.unit !== "sat" && meta.unit !== "msat") {
+    throw new Error(`This token is in ${meta.unit}. The wallet takes only sats.`);
+  }
+  return meta;
+};
+
 /** Whole sats of these coins in `unit`. */
 const worth = (proofs: Proof[], unit: string) => {
   const sum = inUnit(proofs, unit).reduce((s, p) => s + p.amount, 0);
@@ -647,7 +657,7 @@ export class WalletExecutor {
    *  them all. */
   private holdReceive(token: string): ReceiveRecord {
     const { journal, owner } = this.deps;
-    const { mint, unit, incompleteProofs } = getTokenMetadata(token);
+    const { mint, unit, incompleteProofs } = readToken(token);
     const waiting = journal
       .list(owner)
       .filter((r): r is ReceiveRecord => r.kind === "receive");
@@ -733,7 +743,7 @@ export class WalletExecutor {
     options: { requirePersisted?: boolean },
     secrets?: string[]
   ): Promise<Proof[]> {
-    const { mint, unit } = getTokenMetadata(token);
+    const { mint, unit } = readToken(token);
     const mintUrl = normalizeMintUrl(mint);
     // in the token's unit: a mint that also counts msat still takes sat tokens
     const wallet = await this.open(mintUrl, unit);
