@@ -22,21 +22,24 @@ const noAmount = (inv: string) => {
 };
 const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function" && window.matchMedia("(max-width: 760px)").matches;
 
-/** Take a token back and say what happened: back in the wallet, already claimed, or not now. */
+/** Take a token back and say what happened: back in the wallet, waiting for its mint, already claimed, or not now. */
 function useTakeBack(s: ReturnType<typeof useWalletSend>, onDone: (id: string, kind: Kind, text: string) => void) {
-  const was = useRef<{ id: string; amount: number } | null>(null);
+  // the latest render's: the mint may answer after other changes
+  const latest = useRef(onDone);
   useEffect(() => {
-    const w = was.current;
-    if (!w || s.reclaimingTokenId) return;
-    was.current = null;
-    if (/already redeemed/i.test(s.warningMessage)) onDone(w.id, "info", "That token was already claimed, so it has left this list.");
-    else if (s.error) onDone(w.id, "warn", "It could not be taken back just now. Nothing changed. Try again in a moment.");
-    else onDone(w.id, "ok", `Took back ${fmt(w.amount)} sats.`);
-  }, [s.reclaimingTokenId]);
-  return (t: UnclaimedToken) => {
-    was.current = { id: t.id, amount: satsOf(t.amount, t.unit) };
-    void s.reclaimUnclaimedToken(t);
-  };
+    latest.current = onDone;
+  });
+  return (t: UnclaimedToken) =>
+    void s.reclaimUnclaimedToken(t).then((done) => {
+      if (!done) return;
+      const tell = (kind: Kind, text: string) => latest.current(t.id, kind, text);
+      if (done.kind === "failed") tell("warn", "It could not be taken back just now. Nothing changed. Try again in a moment.");
+      else if (done.kind === "spent") tell("info", "That token was already claimed, so it has left this list.");
+      else if (done.kind === "waiting" && done.keep) tell("warn", "Its mint did not answer, so the token stays here. Try again later.");
+      else if (done.kind === "waiting") tell("info", `Its mint did not answer, so the ${fmt(done.sats)} sats land once it does.`);
+      else if (done.kind === "key") tell("ok", `It became an API key holding ${fmt(done.sats)} sats.`);
+      else tell("ok", `Took back ${fmt(done.sats)} sats.`);
+    });
 }
 
 export default function Send({

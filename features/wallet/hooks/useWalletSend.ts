@@ -11,7 +11,7 @@ import {
 } from "@/features/wallet";
 import { quoteInSats } from "@/lib/cashuLightning";
 import { toSats } from "../purse";
-import { reclaim } from "../reclaim";
+import { reclaim, type Reclaimed } from "../reclaim";
 import { useWalletStore } from "../state/walletStore";
 import { AdoptContext, usePurse } from "../view";
 import { useActiveMintUnit } from "./useActiveMintUnit";
@@ -33,7 +33,6 @@ export function useWalletSend() {
   const [reclaimingTokenId, setReclaimingTokenId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const [warningMessage, setWarningMessage] = useState("");
 
   // Lightning send state
   const [nip60SendInvoice, setNip60SendInvoice] = useState("");
@@ -61,7 +60,6 @@ export function useWalletSend() {
     setSendTab("token");
     setError("");
     setSuccessMessage("");
-    setWarningMessage("");
     setCopiedTokenId(null);
     setIsGeneratingSendToken(false);
     setNip60SendInvoice("");
@@ -78,7 +76,6 @@ export function useWalletSend() {
       try {
         await navigator.clipboard.writeText(text);
         setCopiedTokenId(tokenId);
-        setWarningMessage("");
         setSuccessMessage(`${label} copied to clipboard!`);
         setTimeout(() => {
           setCopiedTokenId(null);
@@ -104,7 +101,6 @@ export function useWalletSend() {
     try {
       setError("");
       setSuccessMessage("");
-      setWarningMessage("");
       setIsGeneratingSendToken(true);
       // typed in the mint's unit
       const sats = toSats(parseInt(sendAmount), currentMintUnit);
@@ -121,8 +117,9 @@ export function useWalletSend() {
     }
   }, [sendAmount, cashuStore.activeMintUrl, currentMintUnit, purse]);
 
+  /** How the Reclaim ended; nothing when this token's Reclaim is already on. */
   const reclaimUnclaimedToken = useCallback(
-    async (entry: UnclaimedToken) => {
+    async (entry: UnclaimedToken): Promise<Reclaimed | { kind: "failed" } | undefined> => {
       // Synchronous guard: the disabled prop renders too late to stop a
       // fast double-click from receiving the same token twice.
       if (reclaimsInFlightRef.current.has(entry.id)) return;
@@ -130,7 +127,6 @@ export function useWalletSend() {
       try {
         setReclaimingTokenId(entry.id);
         setError("");
-        setWarningMessage("");
         const from = purse();
         const owner = currentOwner();
         if (!from || !owner) throw new Error("User not logged in");
@@ -142,27 +138,11 @@ export function useWalletSend() {
             : undefined,
         });
         if (!(done.kind === "waiting" && done.keep)) dismissToken(entry.id);
-        if (done.kind === "spent") {
-          // Redeemed by the recipient, or by an earlier reclaim whose
-          // storage failed (the wallet book stores those funds later).
-          setSuccessMessage("");
-          setWarningMessage("Token was already redeemed.");
-          setTimeout(() => setWarningMessage(""), 5000);
-        } else {
-          setSuccessMessage(
-            done.kind === "waiting"
-              ? done.keep
-                ? `${formatBalance(done.sats, "sat")}s wait for their mint; the token stays listed until it answers`
-                : `${formatBalance(done.sats, "sat")}s wait for their mint, and land once it answers`
-              : done.kind === "key"
-                ? `It became an API key holding ${formatBalance(done.sats, "sat")}s, kept with your keys`
-                : `Reclaimed ${formatBalance(done.sats, "sat")}s back to your wallet`
-          );
-          setTimeout(() => setSuccessMessage(""), 5000);
-        }
+        return done;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setError(`Failed to reclaim token: ${msg}`);
+        return { kind: "failed" };
       } finally {
         reclaimsInFlightRef.current.delete(entry.id);
         setReclaimingTokenId(null);
@@ -269,7 +249,6 @@ export function useWalletSend() {
     try {
       setIsNip60Processing(true);
       setError("");
-      setWarningMessage("");
       // the quote made for this invoice, kept with it (never one made
       // before), paid at the mint that made it, whichever mint is active now
       // (a retry after an error has just quoted it again)
@@ -341,7 +320,6 @@ export function useWalletSend() {
     reclaimingTokenId,
     error, setError,
     successMessage,
-    warningMessage,
     nip60SendInvoice,
     nip60MeltQuoteId,
     invoiceAmount,
