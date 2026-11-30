@@ -9,12 +9,8 @@ import Picture, { RemotePicture, Thumb } from "./Picture";
 
 // one object URL per stored image for the life of the page: the bytes stay
 // out of script memory
-const objectUrlOf = (dataUrl: string) => {
-  const [head, data] = dataUrl.split(",", 2);
-  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-  const type = head.slice(5).replace(/;base64$/, "");
-  return URL.createObjectURL(new Blob([bytes], { type: isPictureType(type) ? type : "application/octet-stream" }));
-};
+const objectUrlOf = (file: Blob) =>
+  URL.createObjectURL(isPictureType(file.type) ? file : file.slice(0, file.size, "application/octet-stream"));
 const cache = new Map<string, string>();
 
 /* A picture a model made, or one you attached. It may live inline, in this
@@ -44,7 +40,7 @@ export default function StoredImage({
   useEffect(() => {
     if (url || !ref || !key || !files) return;
     const stop = new AbortController();
-    void files.load(ref, stop.signal).then((found) => {
+    void files.open(ref, stop.signal).then((found) => {
       if (stop.signal.aborted) return;
       if (found) {
         const u = objectUrlOf(found);

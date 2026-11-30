@@ -75,6 +75,9 @@ export interface FileStore {
 /** The file store as screens use it: a file taken into the composer is kept
  *  here at once and copied to Blossom in the background. */
 export interface Files extends FileStore {
+  /** The file itself, as load finds it, for a screen to show through an
+   *  object URL: its bytes are not copied into a data URL and back. */
+  open(file: StoredFile, signal: AbortSignal): Promise<Blob | undefined>;
   /** Keeps it on this device only: its id, or undefined when it cannot. */
   keep(dataUrl: string): Promise<string | undefined>;
   /** Copies it to Blossom while file sync is on and the account's history

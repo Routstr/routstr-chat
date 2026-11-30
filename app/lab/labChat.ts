@@ -73,6 +73,7 @@ export function labChat(history: ChatHistory, params: URLSearchParams): AccountC
     // files stay inline in the lab: nothing is kept or copied
     files: {
       load: async () => undefined,
+      open: async () => undefined,
       store: async () => ({}),
       fromLink: async () => undefined,
       keep: async () => `lab-${Date.now()}`,

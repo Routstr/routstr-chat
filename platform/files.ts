@@ -117,14 +117,16 @@ export function createFileStore(deps: {
   // Blossom only while sync is on and the account's history is open
   const syncKeys = () => (setting(SYNC, true) ? deps.keys() : []);
 
-  async function loadHere(storageId: string): Promise<string | undefined> {
+  async function loadHere(storageId: string): Promise<Blob | undefined> {
     const id = setting<Record<string, string>>(RECOVERED, {})[storageId];
     try {
       const record = await (await database()).get("files", id ?? storageId);
+      // read here, so a file the browser can no longer read falls back to
+      // its Blossom copy
       if (record) {
         return "file" in record
-          ? toDataUrl(new Uint8Array(await record.file.arrayBuffer()), record.file.type)
-          : toDataUrl(record.bytes, record.type);
+          ? new Blob([await record.file.arrayBuffer()], { type: record.file.type })
+          : new Blob([record.bytes], { type: record.type });
       }
     } catch (error) {
       console.warn("Could not read a file kept on this device", error);
@@ -264,30 +266,40 @@ export function createFileStore(deps: {
     return servers.length ? { blossomHash: hash, blossomServers: servers } : {};
   }
 
+  async function open(
+    { storageId, blossomHash, blossomServers }: StoredFile,
+    signal: AbortSignal
+  ): Promise<Blob | undefined> {
+    const here = storageId && (await loadHere(storageId));
+    if (here) return here;
+    const keys = syncKeys();
+    if (!blossomHash || !keys.length) return undefined;
+    const servers = blossomServers?.length
+      ? blossomServers
+      : setting(SERVERS, DEFAULT_FILE_SERVERS);
+    const file = await loadFromBlossom(blossomHash, servers, keys, signal);
+    if (!file) return undefined;
+    // kept here too, found next time under the message's own id
+    if (storageId) {
+      const bytes = new Uint8Array(file.data) as Uint8Array<ArrayBuffer>;
+      void keepHere(bytes, file.mimeType).then((id) => {
+        if (id) {
+          write(RECOVERED, {
+            ...setting<Record<string, string>>(RECOVERED, {}),
+            [storageId]: id,
+          });
+        }
+      });
+    }
+    return new Blob([file.data as Uint8Array<ArrayBuffer>], { type: file.mimeType });
+  }
+
   return {
-    async load({ storageId, blossomHash, blossomServers }, signal) {
-      const here = storageId && (await loadHere(storageId));
-      if (here) return here;
-      const keys = syncKeys();
-      if (!blossomHash || !keys.length) return undefined;
-      const servers = blossomServers?.length
-        ? blossomServers
-        : setting(SERVERS, DEFAULT_FILE_SERVERS);
-      const file = await loadFromBlossom(blossomHash, servers, keys, signal);
-      if (!file) return undefined;
-      // kept here too, found next time under the message's own id
-      if (storageId) {
-        const bytes = new Uint8Array(file.data) as Uint8Array<ArrayBuffer>;
-        void keepHere(bytes, file.mimeType).then((id) => {
-          if (id) {
-            write(RECOVERED, {
-              ...setting<Record<string, string>>(RECOVERED, {}),
-              [storageId]: id,
-            });
-          }
-        });
-      }
-      return toDataUrl(file.data, file.mimeType);
+    open,
+
+    async load(file, signal) {
+      const blob = await open(file, signal);
+      return blob && toDataUrl(new Uint8Array(await blob.arrayBuffer()), blob.type);
     },
 
     async store(dataUrl, signal) {
