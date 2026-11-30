@@ -55,3 +55,21 @@ it("refills at a mint the provider takes for that amount, as Add does", async ()
   expect(accepted).toHaveBeenCalledWith(100);
   expect(state.payWithNWC.mock.calls[0].slice(0, 3)).toEqual([100, "https://takes.mint", from]);
 });
+
+it("starts the cooldown once the invoice is made, so a refill whose answer is lost is not paid again", async () => {
+  const { updateNWCLastRefillTime } = await import("@/utils/storageUtils");
+  const stamp = vi.mocked(updateNWCLastRefillTime);
+  stamp.mockClear();
+  state.payWithNWC.mockClear();
+  // the invoice is made, then the wallet's answer never comes
+  state.payWithNWC.mockImplementationOnce(async (...args: unknown[]) => {
+    (args[3] as { onInvoiceCreated: () => void }).onInvoiceCreated();
+    return { success: false };
+  });
+  (AcceptedMintsContext as unknown as { value: unknown }).value = () => [];
+  (PurseContext as unknown as { value: unknown }).value = () => ({ balances: async () => ({}) });
+
+  App({ balance: 10 });
+  await vi.waitFor(() => expect(state.payWithNWC).toHaveBeenCalled());
+  expect(stamp).toHaveBeenCalledTimes(1);
+});

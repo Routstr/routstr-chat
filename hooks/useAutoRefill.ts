@@ -80,6 +80,9 @@ export function useAutoRefill({
           mintUrl,
           from,
           {
+            // the cooldown starts as the invoice goes out: a payment whose answer
+            // is lost may still have left the Lightning wallet, so it is not paid again at once
+            onInvoiceCreated: () => updateNWCLastRefillTime(),
             onPaymentSuccess: () => {
               updateNWCLastRefillTime();
               toast.success(`Auto-refilled ${settings.amount} sats from NWC wallet!`);
