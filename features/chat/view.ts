@@ -23,6 +23,8 @@ export interface AccountChatView {
      *  slash, the same object until that changes; null when the next message
      *  spends no key (X-Cashu, or a node pays). */
     keys(): Readonly<Record<string, number>> | null;
+    /** A refund, asked for or automatic, is bringing credit home. */
+    returning(): boolean;
   };
   viewing(conversationId: string | null): void;
   /** The account's files: kept here, copied to Blossom. */
@@ -90,6 +92,16 @@ export function useHeldCredit(): number {
     held?.subscribe ?? none,
     () => held?.get() ?? 0,
     () => 0
+  );
+}
+
+/** Credit is on its way home from providers. */
+export function useReturning(): boolean {
+  const held = useAccountChat()?.held;
+  return useSyncExternalStore(
+    held?.subscribe ?? none,
+    () => held?.returning() ?? false,
+    () => false
   );
 }
 

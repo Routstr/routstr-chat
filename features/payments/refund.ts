@@ -21,6 +21,8 @@ interface RefundDeps {
   otherDevices: Pick<OtherDevices, "keys" | "drop">;
   adopt: Adopt;
   live(): boolean;
+  /** The refund holds the payment lock: credit starts moving to the wallet. */
+  moving?(): void;
 }
 
 // A refund pays whole sats only, so small credit waits for the next chat
@@ -80,6 +82,7 @@ export async function refundCredit(
   let released = false;
   const release = await keys.lock();
   try {
+    deps.moving?.();
     await keys.reload("direct");
     const storage = lockedAfter(
       keys.storage("direct"),

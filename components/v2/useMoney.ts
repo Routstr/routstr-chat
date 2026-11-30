@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalogService } from "@/features/catalog/view";
-import { pricedRequest, questionOf, useBusy, useHeldCredit, useKeyCredit } from "@/features/chat/view";
+import { pricedRequest, questionOf, useBusy, useHeldCredit, useKeyCredit, useReturning } from "@/features/chat/view";
 import { useThread } from "@/features/history/view";
 import { useNodePays, type RemoteNode } from "@/features/node/view";
 import { promptTokensOf, replyCap, topUpFor } from "@/features/payments/view";
@@ -65,10 +65,21 @@ export function MoneyProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(id);
   }, [paying, wallet.total]);
 
-  const money = useMemo(() => {
-    const total = wallet.total + pending;
-    return { total, wallet: wallet.total, held, all: total + held, balances: wallet.balances, loading: wallet.loading, node };
-  }, [wallet.total, wallet.balances, wallet.loading, pending, held, node]);
+  const returning = useReturning();
+  const total = wallet.total + pending;
+  // sats moving between the wallet and a provider land on each side at a different moment,
+  // and sit on both for an instant, so while a reply is paid for or credit comes home the
+  // figure keeps what it was and moves once, when both sides have settled
+  const [shown, setShown] = useState({ held, all: total + held, loading: wallet.loading });
+  const settled = !(paying || returning) || wallet.loading || shown.loading;
+  if (settled && (shown.held !== held || shown.all !== total + held || shown.loading !== wallet.loading)) {
+    setShown({ held, all: total + held, loading: wallet.loading });
+  }
+
+  const money = useMemo(
+    () => ({ total, wallet: wallet.total, held: shown.held, all: shown.all, balances: wallet.balances, loading: wallet.loading, node }),
+    [total, wallet.total, wallet.balances, wallet.loading, shown, node]
+  );
   return React.createElement(MoneyContext.Provider, { value: money }, children);
 }
 

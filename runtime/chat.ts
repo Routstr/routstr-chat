@@ -86,8 +86,24 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
     if (!same) atEach = next;
     return atEach;
   };
-  const refund = (force: boolean) =>
-    refundCredit(payments, force).finally(readOld);
+  // refunds moving credit right now: from taking the payment lock until the
+  // old credit is read again (one waiting for the lock moves nothing yet)
+  let returning = 0;
+  const refund = (force: boolean) => {
+    let moved = false;
+    const moving = () => {
+      moved = true;
+      returning++;
+      heldListeners.forEach((listener) => listener());
+    };
+    return refundCredit({ ...payments, moving }, force)
+      .finally(readOld)
+      .finally(() => {
+        if (!moved) return;
+        returning--;
+        heldListeners.forEach((listener) => listener());
+      });
+  };
   // what the other devices' keys hold, asked beside each automatic refund
   // and never holding one up: a provider may not answer for minutes
   const checkOthers = () =>
@@ -134,6 +150,7 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
         oldHeld +
         Math.round(keysSats(deps.otherDevices.keys())),
       keys: keysHold,
+      returning: () => returning > 0,
     },
     viewing: (conversationId) => auto.viewing(conversationId),
     dispose() {
