@@ -1,4 +1,11 @@
-import { Mint, Wallet } from "@cashu/cashu-ts";
+import { Mint, setGlobalRequestOptions, Wallet } from "@cashu/cashu-ts";
+
+// a mint request that hangs would hold the account's money lock for good: past
+// this it fails as a lost answer, which the book already recovers from. A
+// cached request (NUT-19) is sent again only within the same time, so no copy
+// leaves after settle's IN_FLIGHT_MS stops waiting for it
+const ANSWER_MS = 30_000;
+setGlobalRequestOptions({ requestTimeout: ANSWER_MS, ttl: ANSWER_MS });
 
 // opening a wallet asks the mint four times, two rounds one after the other:
 // each mint and unit's is kept this long, and asked again after any failure
