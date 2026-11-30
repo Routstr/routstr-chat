@@ -543,25 +543,6 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
               </>
             ) : null}
           </p>
-          {/* what the providers hold, in the number's own face: part of the balance above,
-              said where it is, one press from coming home */}
-          {held > 0 && (
-            <p className="wl-prov">
-              <i aria-hidden="true" />
-              <span className="wl-prov-n">{fmt(held)}</span>
-              <span className="wl-prov-t">at providers</span>
-              {heldState === "busy" ? (
-                <span className="wl-prov-a" data-busy="" aria-disabled="true">
-                  <span className="spin sm" role="status" aria-label="Returning" />
-                  Returning
-                </span>
-              ) : (
-                <button type="button" className="wl-prov-a" aria-label={`Return ${fmt(held)} sats to the wallet`} onClick={() => void giveBack()}>
-                  Return
-                </button>
-              )}
-            </p>
-          )}
         </div>
       )}
       <div className="wl-acts">
@@ -697,21 +678,46 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
       )}
 
       {heldState === "done" ? (
-        <div className="wl-sec">
-          <Note kind="ok" text={`${fmt(heldBack)} sats are back in your wallet.`} />
+        <div className="wl-grow">
+          <div>
+            <div className="wl-sec">
+              <Note kind="ok" text={`${fmt(heldBack)} sats are back in your wallet.`} />
+            </div>
+          </div>
         </div>
-      ) : heldState === "part" ? (
+      ) : held > 0 ? (
         <div className="wl-sec">
-          <Note
-            kind="warn"
-            text={
-              heldBack > 0
-                ? `${fmt(heldBack)} sats came back. The rest could not yet. Try again later.`
-                : someBack
-                  ? "Some came back. The rest could not yet. Try again later."
-                  : "Nothing came back yet. Try again later."
-            }
-          />
+          <p className="wl-sec-t">
+            <span>With providers</span>
+          </p>
+          <div className="wl-row wl-held">
+            <span className="wl-row-t">
+              <span>{fmt(held)} sats</span>
+            </span>
+            <span className="wl-row-r">
+              {heldState === "busy" ? (
+                <span className="wl-link" data-busy="" aria-disabled="true">
+                  <span className="spin sm" role="status" aria-label="Returning" />
+                  Returning
+                </span>
+              ) : (
+                <button type="button" className="wl-link" aria-label={`Return ${fmt(held)} sats to the wallet`} onClick={() => void giveBack()}>
+                  Return
+                </button>
+              )}
+            </span>
+            <span className="wl-row-s">
+              {heldState === "busy"
+                ? "On their way back to your wallet. Your balance stays the same."
+                : heldState === "part"
+                  ? heldBack > 0
+                    ? `${fmt(heldBack)} sats came back. The rest could not yet. Try again later.`
+                    : someBack
+                      ? "Some came back. The rest could not yet. Try again later."
+                      : "Nothing came back yet. Try again later."
+                  : "Part of your balance. It comes back on its own when the providers answer."}
+            </span>
+          </div>
         </div>
       ) : null}
 

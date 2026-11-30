@@ -76,14 +76,6 @@ export function BalanceButton({
           </>
         )}
       </span>
-      {/* what the providers hold: a second figure, not a caption, so the total
-          above is never read as all there is */}
-      {money.held > 0 && !money.node && !balWait && !zero && (
-        <span className="sb-bal-p" aria-hidden="true">
-          <i />
-          {sats(money.held)} at providers
-        </span>
-      )}
       <span className="sb-bal-mini" aria-hidden="true">
         <Icon name="wallet" size={16} />
         {money.node ? (
