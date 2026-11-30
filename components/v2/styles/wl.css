@@ -425,6 +425,7 @@ button.wl-line:active { background: var(--fill-2); }
 @media (hover: hover) and (pointer: fine) { .wl-qr:hover { transform: translateY(-1px); } }
 .wl-qr:active { transform: scale(.985); }
 .wl-qr svg.wl-code { width: 84%; height: 84%; display: block; }
+.wl-qr span.wl-code { display: block; padding: 0 var(--s5); font-family: var(--f-ui); font-size: 13.5px; line-height: 1.45; text-align: center; text-wrap: balance; }
 .wl-qr .wl-code { animation: wlDevelop var(--d-slow) var(--e-out) both; }
 @keyframes wlDevelop { from { opacity: 0; transform: scale(.96); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 /* the print head: a band of paper that lifts off the code, top to bottom */
@@ -438,7 +439,7 @@ button.wl-line:active { background: var(--fill-2); }
 }
 .wl-qr .copied .v2-ico { width: 14px; height: 14px; }
 .wl-qr[data-copied] .copied { opacity: 1; transform: translate(50%, 50%) scale(1); }
-.wl-qr[data-copied] svg.wl-code { opacity: .35; transition: opacity var(--d-fast); }
+.wl-qr[data-copied] .wl-code { opacity: .35; transition: opacity var(--d-fast); }
 .wl-qr[data-gone] { transition: transform var(--d-mid) var(--e-out), opacity var(--d-mid) var(--e-out); transform: scale(.92); opacity: 0; }
 
 /* making it: the code's three corner marks hold their places while a soft
