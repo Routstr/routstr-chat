@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Model } from "@/types/models";
-import { answers, baseKey, fmt, handles, hostOf, makerOf, measureFor, mostPictures, mostReferences, pictureOf, priceScale, searchRank, sortRows, type Row } from "./catalog";
+import { answers, baseKey, fmt, handles, hostOf, makerOf, makerTabs, measureFor, mostPictures, mostReferences, pictureOf, priceScale, searchRank, sortRows, type Row } from "./catalog";
 import { offList, pct, smartsOf } from "./deals";
 import list from "./openrouter.json";
 
@@ -237,5 +237,13 @@ describe("makerOf: the maker a model is filed under", () => {
     expect(makerOf(model("wan-2.5", "Wan 2.5"))).toBe("alibaba");
     expect(makerOf(model("solar-pro4", "Upstage: Solar Pro 4"))).toBe("upstage");
     expect(makerOf(model("swan-7b", "Swan 7B"))).toBe("other");
+  });
+
+  it("files a maker with fewer than 3 models in the list under Other", () => {
+    const gpt = ["gpt-6", "gpt-6-mini", "gpt-image-2"].map((id) => model(id, id));
+    const llama = ["llama-4", "llama-4-scout"].map((id) => model(id, id));
+    const tab = makerTabs([...gpt, ...llama, model("mistral-large", "Mistral Large")]);
+    expect(gpt.map(tab)).toEqual(["openai", "openai", "openai"]);
+    expect([...llama, model("mistral-large", "Mistral Large")].map(tab)).toEqual(["other", "other", "other"]);
   });
 });

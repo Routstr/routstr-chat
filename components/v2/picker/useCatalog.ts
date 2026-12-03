@@ -11,7 +11,7 @@ import { useMoney, usePayable } from "../useMoney";
 import { textOf } from "../format";
 import { estimateSats, promptTokens } from "../price";
 import { useListed } from "../useListed";
-import { baseKey, hostOf, parseKey, priceScale, SORTS, type Route, type Row } from "./catalog";
+import { baseKey, hostOf, makerTabs, parseKey, priceScale, SORTS, type Route, type Row } from "./catalog";
 import { offList, smartsOf } from "./deals";
 
 /** Development only: the lab hands the picker a catalogue with providers, so
@@ -108,6 +108,13 @@ export function useCatalog() {
     // the discovery store hydrates late; re-read it whenever models change
     [standIn, catalog, models]
   );
+  // our curated list by job, as the picker groups the catalogue
+  const jobs = useMemo(
+    () => (standIn ? [] : catalog?.jobs() ?? []),
+    // read with the picks, as models change
+    [standIn, catalog, models]
+  );
+  const tabOf = useMemo(() => makerTabs(models), [models]);
   const web = useMemo(() => new Set(webSearchModels), []);
   // how many models a message by their own provider would get below list price: the Deals tab's count
   const deals = useMemo(() => models.filter((m) => offList(routeFor({ key: m.id, model: m, pin: null }).model) !== null).length, [models, routeFor]);
@@ -125,8 +132,8 @@ export function useCatalog() {
 
   // one object per real change, so memoised rows and details can hold still
   return useMemo(
-    () => ({ models, routesOf, routeFor, cost, needFor, fits, shortFor, scale, picks, deals, sorts, web, current, balance, node: money.node, hosts }),
-    [models, routesOf, routeFor, cost, needFor, fits, shortFor, scale, picks, deals, sorts, web, current, balance, money.node, hosts]
+    () => ({ models, routesOf, routeFor, cost, needFor, fits, shortFor, scale, picks, jobs, tabOf, deals, sorts, web, current, balance, node: money.node, hosts }),
+    [models, routesOf, routeFor, cost, needFor, fits, shortFor, scale, picks, jobs, tabOf, deals, sorts, web, current, balance, money.node, hosts]
   );
 }
 

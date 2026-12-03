@@ -1,3 +1,4 @@
+import curated from "@/features/catalog/curated.json";
 import { CatalogService, PROVIDERS_OFF } from "@/features/catalog/service";
 import type { Sdk } from "@/features/payments/ports";
 import { createSdk } from "@/platform/sdk";
@@ -13,6 +14,7 @@ export function createRouting(options: {
   const browser = typeof window !== "undefined";
   const catalog = new CatalogService({
     ...sdk,
+    curated,
     node: options.node,
     settings: browser
       ? window.localStorage

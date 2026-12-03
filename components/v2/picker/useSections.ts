@@ -88,7 +88,7 @@ export function useSections({
     };
     if (scope === "favorites" && !searching) return [{ title: "Favorites", rows: order(favScope.filter(pass)) }];
     const inScope = (id: string) =>
-      searching || scope === "all" || scope === "deals" || (scope === "picks" ? cat.picks.has(id) : makerOf(byId.get(id)!) === scope);
+      searching || scope === "all" || scope === "deals" || (scope === "picks" ? cat.picks.has(id) : cat.tabOf(byId.get(id)!) === scope);
     let rest = cat.models.filter((m) => inScope(m.id)).map((m) => ({ key: m.id, model: m, pin: null }) as Row).filter(pass);
     if (scope === "deals" && !searching) rest = rest.filter((r) => dealOf(r) !== null);
     if (scope === "all" && !filtering) {
@@ -96,7 +96,12 @@ export function useSections({
       const favs = favRows.filter(pass);
       if (favs.length) out.push({ title: "Favorites", rows: order(favs) });
       rest = rest.filter((r) => !groupIds.has(r.model.id));
-      out.push({ title: "All models", rows: order(rest) });
+      // our curated list by job, then any model in none of them
+      const jobs = cat.jobs.map((job) => ({ title: job.name, rows: order(rest.filter((r) => job.ids.includes(r.model.id))) })).filter((s) => s.rows.length);
+      const jobbed = new Set(jobs.flatMap((s) => s.rows.map((r) => r.model.id)));
+      const others = rest.filter((r) => !jobbed.has(r.model.id));
+      out.push(...jobs);
+      if (others.length || !jobs.length) out.push({ title: jobs.length ? "Other models" : "All models", rows: order(others) });
       return out;
     }
     const title = searching ? "Matches" : scope === "all" ? "All models" : scope === "picks" ? "Routstr picks" : scope === "deals" ? "Deals" : makerLabel(scope);

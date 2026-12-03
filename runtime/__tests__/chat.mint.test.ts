@@ -210,6 +210,7 @@ describe("chat with real money", () => {
     const sdk = createSdk({ extraProviders: [kit.coreUrl] });
     const catalog = new CatalogService({
       ...sdk,
+      curated: [],
       node: () => undefined,
       settings: memoryStorage(),
     });

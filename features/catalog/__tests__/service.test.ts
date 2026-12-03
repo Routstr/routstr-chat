@@ -47,6 +47,8 @@ function setup(cache: Record<string, unknown[]> = {}) {
     on: [] as string[],
   };
   const stamps: Record<string, number> = {};
+  const picks: string[] = [];
+  const curated: { name: string; ids: string[] }[] = [];
   const changed = new Set<() => void>();
   const saved = new Map<string, string>();
   const deps = {
@@ -66,6 +68,7 @@ function setup(cache: Record<string, unknown[]> = {}) {
       setBaseUrlsList: (urls: string[]) => (discovery.bases = urls),
       setBaseUrlsLastUpdate: (at: number) => (discovery.stamped = at),
       getBaseUrlsLastUpdate: () => discovery.stamped,
+      getRoutstr21Models: () => picks,
     },
     modelManager,
     providerManager: {
@@ -74,6 +77,7 @@ function setup(cache: Record<string, unknown[]> = {}) {
     },
     mintDiscovery: { discoverMints: vi.fn(async () => ({})) },
     ready: Promise.resolve(),
+    curated,
     node: () => node,
     torMode: () => false,
     changes: (listener: () => void) => {
@@ -95,6 +99,8 @@ function setup(cache: Record<string, unknown[]> = {}) {
     setNode: (url?: string) => (node = url),
     lists,
     stamps,
+    picks,
+    curated,
     saved,
     change: () => changed.forEach((listener) => listener()),
   };
@@ -569,6 +575,34 @@ describe("CatalogService.routes", () => {
         expect(catalog.routes(id), `${id}${tor ? " on Tor" : ""}`).toEqual(sdkRanking);
       }
     }
+  });
+});
+
+describe("CatalogService.picks", () => {
+  it("names each pick by the id the list has it under, and leaves out picks nobody serves", async () => {
+    const { catalog, picks } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("gpt")] });
+    await catalog.refresh();
+    picks.push("glm-5.3", "gpt", "gone");
+
+    expect(catalog.picks()).toEqual(["z-ai-glm-5-3", "gpt"]);
+  });
+
+  it("with our curated list, are all the open network offers; with none of them listed, or on a node of your own, every model shows", async () => {
+    const { catalog, picks, curated, setNode } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("gpt"), model("pic"), model("other")] });
+    const offered = async () => (await catalog.refresh(), catalog.getSnapshot().models.map((m) => m.id));
+    picks.push("gpt");
+    curated.push({ name: "Everyday", ids: ["glm-5.3", "gpt", "gone"] }, { name: "Pictures", ids: ["pic", "gpt"] }, { name: "Empty", ids: ["gone"] });
+    expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic"]);
+    expect(catalog.jobs()).toEqual([{ name: "Everyday", ids: ["z-ai-glm-5-3", "gpt"] }, { name: "Pictures", ids: ["pic"] }]);
+    expect(catalog.picks()).toEqual(["gpt"]);
+
+    picks.splice(0, picks.length, "gone");
+    curated.splice(0, curated.length);
+    expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic", "other"]);
+
+    curated.push({ name: "Everyday", ids: ["gpt"] });
+    setNode(PUBLIC);
+    expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic", "other"]);
   });
 });
 

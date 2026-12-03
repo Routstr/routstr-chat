@@ -42,7 +42,7 @@ export const sortLabel = (key: SortKey, dir: 1 | -1) => {
 
 export const sees = (m: Model) => (m.architecture?.input_modalities ?? []).some((x) => normalizeModality(x) === "image");
 export const draws = (m: Model) => (m.architecture?.output_modalities ?? []).some((x) => normalizeModality(x) === "image");
-export const isPrivate = (m: Model) => m.id.startsWith("tinfoil");
+export const isPrivate = (m: Model) => /^(tinfoil|e2ee-)/.test(m.id);
 export const nameSaysPrivate = (m: Model) => /private/i.test(m.name);
 
 /** What a provider's modality string says comes back: "text->text+image"
@@ -291,3 +291,12 @@ export function priceScale(costs: number[]) {
 }
 
 export const makerOf = (m: Model) => getModelCompanyId(m);
+
+/** Makers with fewer models than this in the list share the Other tab. */
+const FEW = 3;
+/** Each model's tab among the makers: its maker's, or Other for a maker with only a few here. */
+export function makerTabs(models: Model[]): (m: Model) => string {
+  const n = new Map<string, number>();
+  for (const m of models) n.set(makerOf(m), (n.get(makerOf(m)) ?? 0) + 1);
+  return (m) => ((n.get(makerOf(m)) ?? 0) < FEW ? "other" : makerOf(m));
+}

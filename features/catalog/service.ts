@@ -1,5 +1,6 @@
 import {
   canonicalIdForModel,
+  canonicalizeModelId,
   estimateCost,
   hasUsableTokenRates,
   resolveBasket,
@@ -22,6 +23,12 @@ export interface ProviderRoute {
 
 type Room = { context?: number; maxOut?: number; draws: boolean };
 
+/** One job of our curated list ("Everyday", "Pictures"), its models best first. */
+export interface Job {
+  name: string;
+  ids: string[];
+}
+
 export interface CatalogDeps {
   discoveryAdapter: DiscoveryAdapter;
   modelManager: ModelManager;
@@ -29,6 +36,8 @@ export interface CatalogDeps {
   mintDiscovery: Pick<MintDiscovery, "discoverMints">;
   /** The discovery cache is loaded from disk. */
   ready: Promise<unknown>;
+  /** Our curated models by job: with Routstr's picks, all the open network offers. */
+  curated: readonly Job[];
   /** A remote routstrd node that pays, if any: then it is the only provider. */
   node(): string | undefined;
   torMode(): boolean;
@@ -188,9 +197,36 @@ export class CatalogService {
     return this.chain;
   }
 
-  /** The models Routstr recommends, best first. */
+  /** The models Routstr recommends, best first, by the ids the list has them
+   *  under: a provider may list a pick by another of its ids
+   *  ("z-ai-glm-5-3-flash" for "glm-5.3-flash"). */
   picks(): string[] {
-    return this.deps.discoveryAdapter.getRoutstr21Models();
+    return this.listedAs(this.snapshot.models)(this.deps.discoveryAdapter.getRoutstr21Models());
+  }
+
+  /** Our curated list, each job by the ids the list has its models under. */
+  jobs(): Job[] {
+    const listed = this.listedAs(this.snapshot.models);
+    // a model under its first job only
+    const seen = new Set<string>();
+    return this.deps.curated
+      .map((job) => ({ name: job.name, ids: listed(job.ids).filter((id) => !seen.has(id) && seen.add(id)) }))
+      .filter((job) => job.ids.length);
+  }
+
+  /** Reads ids against these models: each by the id they list it under, once,
+   *  and none they do not list. */
+  private listedAs(models: Model[]): (wanted: readonly string[]) => string[] {
+    const mappings = this.deps.providerManager.getModelIdMappings();
+    const ids = new Set(models.map((m) => m.id));
+    const byCanon = new Map(
+      models.map((m) => [canonicalIdForModel(m as unknown as Parameters<typeof canonicalIdForModel>[0], mappings), m.id])
+    );
+    return (wanted) => [
+      ...new Set(
+        wanted.map((id) => (ids.has(id) ? id : byCanon.get(canonicalizeModelId(id, mappings)))).filter((id): id is string => !!id)
+      ),
+    ];
   }
 
   /** The providers the last discovery found. */
@@ -426,8 +462,12 @@ export class CatalogService {
   }
 
   private set(snapshot: Omit<CatalogSnapshot, "off" | "turnedOff">): void {
+    // the open network offers our curated list and Routstr's picks; a node of your own, everything it serves
+    const wanted = [...this.deps.curated.flatMap((job) => job.ids), ...this.deps.discoveryAdapter.getRoutstr21Models()];
+    const offered = new Set(this.deps.node() ? [] : this.listedAs(snapshot.models)(wanted));
     this.snapshot = {
       ...snapshot,
+      models: offered.size ? snapshot.models.filter((m) => offered.has(m.id)) : snapshot.models,
       off: this.deps.discoveryAdapter.getDisabledProviders(),
       turnedOff: this.turnedOff(),
     };

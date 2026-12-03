@@ -3,7 +3,7 @@ import { MODEL_COMPANIES } from "@/components/v2/picker/modelCompanies";
 import type { IconName } from "../icons";
 import type { Lay } from "./Details";
 import type { Catalog } from "./useCatalog";
-import { makerOf, type Row, type Scope } from "./catalog";
+import { type Row, type Scope } from "./catalog";
 
 export function useMakerRail({
   lay,
@@ -36,20 +36,21 @@ export function useMakerRail({
   const strip = lay === "one" || lay === "two";
   const railItems = useMemo(() => {
     const counts = new Map<string, number>();
-    cat.models.forEach((m) => counts.set(makerOf(m), (counts.get(makerOf(m)) ?? 0) + 1));
+    cat.models.forEach((m) => counts.set(cat.tabOf(m), (counts.get(cat.tabOf(m)) ?? 0) + 1));
     const makers = [...MODEL_COMPANIES.map((c) => c.id), "other"].filter((id) => counts.get(id));
     const picks = cat.models.filter((m) => cat.picks.has(m.id)).length;
     const deals = cat.deals;
     return {
       scopes: [
         ...(favScope.length ? [{ id: "favorites", label: "Favorites", short: "Favorites", icon: "star" as IconName, n: liveFavs.length }] : []),
-        ...(picks ? [{ id: "picks", label: "Routstr picks", short: "Picks", icon: "spark" as IconName, n: picks }] : []),
+        // a tab of picks only while the list holds more than them
+        ...(picks && picks < cat.models.length ? [{ id: "picks", label: "Routstr picks", short: "Picks", icon: "spark" as IconName, n: picks }] : []),
         ...(deals ? [{ id: "deals", label: "Deals", short: "Deals", icon: "tag" as IconName, n: deals }] : []),
         { id: "all", label: "All models", short: "All", icon: "grid" as IconName, n: cat.models.length },
       ],
       makers: makers.map((id) => ({ id, label: makerLabel(id), n: counts.get(id) ?? 0 })),
     };
-  }, [cat.models, cat.picks, cat.deals, favScope.length, liveFavs.length, makerLabel]);
+  }, [cat.models, cat.tabOf, cat.picks, cat.deals, favScope.length, liveFavs.length, makerLabel]);
   const railOrder = useMemo(() => [...railItems.scopes.map((s) => s.id), ...railItems.makers.map((m) => m.id)], [railItems]);
 
   const placeRailGlide = useCallback((instant: boolean) => {
