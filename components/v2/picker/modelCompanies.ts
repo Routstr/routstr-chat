@@ -377,8 +377,15 @@ const companyIn = (text: string) => {
   return MODEL_COMPANIES.find((company) => company.keywords.some(has))?.id;
 };
 
-export const getModelCompanyId = (model: Model): string =>
-  companyIn(`${model.id} ${model.name}`.toLowerCase()) ?? "other";
+// the picker asks for every model's maker on each list it draws and each key of a search;
+// kept per model, so it goes when the catalogue drops that model
+const makers = new WeakMap<Model, string>();
+
+export const getModelCompanyId = (model: Model): string => {
+  let maker = makers.get(model);
+  if (maker === undefined) makers.set(model, (maker = companyIn(`${model.id} ${model.name}`.toLowerCase()) ?? "other"));
+  return maker;
+};
 
 export const getCompanyMeta = (id: string) =>
   MODEL_COMPANIES.find((company) => company.id === id) ?? {

@@ -36,7 +36,7 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
   const browser = typeof window !== "undefined";
   const { store, hydrate } = createSdkStore({
     driver: browser
-      ? createIndexedDBDriver({ dbName: "routstr-chat-discovery" })
+      ? writtenOnceQuiet(createIndexedDBDriver({ dbName: "routstr-chat-discovery" }))
       : createMemoryDriver(),
   });
   const discoveryAdapter = createDiscoveryAdapterFromStore(store);
@@ -134,16 +134,10 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
     ready,
     discoveryAdapter,
     route,
+    // a list written again with the same entries (each pass writes the reviews) changes nothing
     changes: (listener: () => void) =>
       store.subscribe((now, before) => {
-        if (
-          now.providersOnCooldown !== before.providersOnCooldown ||
-          now.disabledProviders !== before.disabledProviders ||
-          now.manuallyDisabledProviders !== before.manuallyDisabledProviders ||
-          now.manuallyEnabledProviders !== before.manuallyEnabledProviders ||
-          // a route worked out before the mints were in may take none the wallet holds
-          now.mintsFromAllProviders !== before.mintsFromAllProviders
-        ) {
+        if (ROUTING.some((key) => now[key] !== before[key] && JSON.stringify(now[key]) !== JSON.stringify(before[key]))) {
           listener();
         }
       }),
@@ -165,6 +159,71 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
 }
 
 const IMAGES = "v1/images/generations";
+
+/** What routing reads from the store besides the model lists. */
+const ROUTING = [
+  "providersOnCooldown",
+  "disabledProviders",
+  "manuallyDisabledProviders",
+  "manuallyEnabledProviders",
+  // a route worked out before the mints were in may take none the wallet holds
+  "mintsFromAllProviders",
+] as const;
+
+type Driver = ReturnType<typeof createIndexedDBDriver>;
+// every provider's model list, kept as one value, and when each was fetched
+const MODEL_LISTS = new Set(["modelsFromAllProviders", "lastModelsUpdate"]);
+
+/**
+ * The SDK writes every provider's model list again (8 MB with all of them) each
+ * time one provider answers, and once more at the end of every pass, changed or
+ * not. Those two keys reach the disk once the answers stop, or as the page
+ * goes, and only when a list is not the one the disk has; every other key is
+ * written as it comes.
+ */
+function writtenOnceQuiet(driver: Driver, quietMs = 2000): Driver {
+  const due = new Map<string, unknown>();
+  const stored = new Map<string, unknown>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // the same lists, provider for provider (a pass copies the map, never a list it kept)
+  const same = (a: unknown, b: unknown) => {
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => (a as never)[k] === (b as never)[k]);
+  };
+  const flush = () => {
+    clearTimeout(timer);
+    // the lists before the times they were fetched at: the disk never holds new times with old lists
+    for (const key of MODEL_LISTS) {
+      const value = due.get(key);
+      if (!due.has(key) || same(value, stored.get(key))) continue;
+      stored.set(key, value);
+      void driver.setItem(key, value);
+    }
+    due.clear();
+  };
+  addEventListener("pagehide", flush);
+  return {
+    getItem: async (key, fallback) => {
+      if (due.has(key)) return due.get(key) as typeof fallback;
+      const value = await driver.getItem(key, fallback);
+      if (MODEL_LISTS.has(key)) stored.set(key, value);
+      return value;
+    },
+    setItem: (key, value) => {
+      if (!MODEL_LISTS.has(key)) return driver.setItem(key, value);
+      due.set(key, value);
+      clearTimeout(timer);
+      timer = setTimeout(flush, quietMs);
+      return Promise.resolve();
+    },
+    removeItem: (key) => {
+      due.delete(key);
+      stored.delete(key);
+      return driver.removeItem(key);
+    },
+  };
+}
 
 const pictureType = (b64: string) =>
   b64.startsWith("/9j/") ? "image/jpeg" : b64.startsWith("UklGR") ? "image/webp" : b64.startsWith("PHN2Zy") ? "image/svg+xml" : "image/png";

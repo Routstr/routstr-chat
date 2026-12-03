@@ -154,7 +154,7 @@ export default function Picker({
     </>
   );
 
-  const facts = useFacts(flat, cat, routeOf, only, listSort);
+  const facts = useFacts(cat, routeOf, only, listSort);
   const more = useCallback(() => setCap((c) => (c < total ? c + ROWS_STEP : c)), [total]);
 
   const hidden = lay === "one" && view === "detail";

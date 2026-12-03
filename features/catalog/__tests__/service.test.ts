@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CatalogService, PROVIDERS_OFF, type CatalogDeps } from "../service";
-import { MODEL_ID_MAPPINGS } from "@routstr/sdk";
+import { MODEL_ID_MAPPINGS, noopLogger, ProviderManager } from "@routstr/sdk";
+import { createDiscoveryAdapterFromStore, createMemoryDriver, createSdkStore } from "@routstr/sdk/storage";
 
 const PUBLIC = "https://public.example/";
 const NODE = "https://node.example/";
 const model = (id: string) => ({ id }) as never;
+// a model a provider lists with token prices, which routing can send to
+const priced = (id: string) => ({ id, sats_pricing: { prompt: 1, completion: 2 } }) as never;
 
 /** The SDK's discovery as the catalog uses it: a cache of models per provider. */
 function setup(cache: Record<string, unknown[]> = {}) {
@@ -66,8 +69,7 @@ function setup(cache: Record<string, unknown[]> = {}) {
     },
     modelManager,
     providerManager: {
-      getBestProviderForModel: vi.fn(() => PUBLIC),
-      getProviderPriceRankingForModel: vi.fn(() => []),
+      isOnCooldown: vi.fn(() => false),
       getModelIdMappings: () => MODEL_ID_MAPPINGS,
     },
     mintDiscovery: { discoverMints: vi.fn(async () => ({})) },
@@ -201,12 +203,10 @@ describe("CatalogService", () => {
   });
 
   it("opens with the last visit's models that can still be routed", async () => {
-    const { catalog, deps, modelManager } = setup({
-      [PUBLIC]: [model("a"), model("b")],
+    // b has no prices: no provider can be paid for it
+    const { catalog, modelManager } = setup({
+      [PUBLIC]: [priced("a"), model("b")],
     });
-    vi.mocked(deps.providerManager.getBestProviderForModel).mockImplementation(
-      (id: string) => (id === "a" ? PUBLIC : null) as never
-    );
     modelManager.bootstrapProviders.mockImplementation(
       () => new Promise(() => {})
     );
@@ -216,7 +216,7 @@ describe("CatalogService", () => {
     await Promise.resolve();
 
     expect(catalog.getSnapshot()).toEqual({
-      models: [model("a")],
+      models: [priced("a")],
       loading: false,
       off: [],
       turnedOff: [],
@@ -226,7 +226,7 @@ describe("CatalogService", () => {
 
   it("keeps the list it shows while a pass runs, and replaces it once the pass is done", async () => {
     const { catalog, modelManager } = setup({
-      [PUBLIC]: [model("a"), model("b")],
+      [PUBLIC]: [priced("a"), priced("b")],
     });
     let done!: () => void;
     // the first of the providers to answer, then the rest
@@ -238,7 +238,7 @@ describe("CatalogService", () => {
 
     catalog.start();
     await vi.waitFor(() => expect(done).toBeDefined());
-    expect(catalog.getSnapshot().models).toEqual([model("a"), model("b")]);
+    expect(catalog.getSnapshot().models).toEqual([priced("a"), priced("b")]);
 
     done();
     await vi.waitFor(() =>
@@ -527,5 +527,71 @@ describe("CatalogService.goesTo", () => {
     );
 
     expect(await catalog.goesTo("m", wallet)).toBeUndefined();
+  });
+});
+
+describe("CatalogService.routes", () => {
+  const A = "https://a.example/";
+  const B = "https://b.example/";
+  const OFF = "https://off.example/";
+  const ONION = "http://node.onion/";
+  const COOL = "https://cool.example/";
+  const listed = (id: string, prompt?: number, completion = prompt) =>
+    ({ id, ...(prompt === undefined ? {} : { sats_pricing: { prompt, completion } }) }) as never;
+
+  // a listing with what the SDK's ranking skips and breaks ties on: a model under two of its ids on
+  // one provider, prices missing or unusable, a provider turned off, one on Tor, one cooling down
+  async function sdk(tor = false) {
+    const { store, hydrate } = createSdkStore({ driver: createMemoryDriver() });
+    await hydrate;
+    const discoveryAdapter = createDiscoveryAdapterFromStore(store);
+    discoveryAdapter.setCachedModels({
+      [A]: [listed("glm-5.3", 2, 4), listed("z-ai-glm-5-3", 1), listed("gpt", 1), listed("free"), listed("bad", -1)],
+      [B]: [listed("z-ai-glm-5-3", 1, 2), listed("gpt", 1), listed("kimi", 3)],
+      [OFF]: [listed("gpt", 0.5)],
+      [ONION]: [listed("gpt", 0.1), listed("glm-5.3", 0.1)],
+      [COOL]: [listed("gpt", 2), listed("kimi", 1)],
+    });
+    discoveryAdapter.setDisabledProviders!([OFF]);
+    const providerManager = new ProviderManager(discoveryAdapter, store, noopLogger);
+    providerManager.markFailed(COOL, "test", "gpt");
+    const catalog = new CatalogService({ discoveryAdapter, providerManager, torMode: () => tor } as unknown as CatalogDeps);
+    return { catalog, providerManager };
+  }
+
+  it("ranks the providers of every model as the SDK's own ranking does", async () => {
+    for (const tor of [false, true]) {
+      const { catalog, providerManager } = await sdk(tor);
+      for (const id of ["glm-5.3", "z-ai-glm-5-3", "gpt", "kimi", "free", "bad", "none"]) {
+        const sdkRanking = providerManager
+          .getProviderPriceRankingForModel(id, { torMode: tor })
+          .map(({ baseUrl, model, cost }) => ({ baseUrl, model, cost }));
+        expect(catalog.routes(id), `${id}${tor ? " on Tor" : ""}`).toEqual(sdkRanking);
+      }
+    }
+  });
+});
+
+describe("CatalogService: ranking again", () => {
+  it("happens once a pass has all its providers' mints, not once for each provider's", async () => {
+    const { catalog, deps, change } = setup();
+    vi.mocked(deps.mintDiscovery.discoverMints).mockImplementation(async () => {
+      change();
+      change();
+      change();
+      return {} as never;
+    });
+    const shown: unknown[] = [];
+    catalog.subscribe(() => shown.push(catalog.getSnapshot().models));
+
+    catalog.start();
+    await vi.waitFor(() => expect(shown).toHaveLength(3));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // the first providers' list, the pass's, then the same models once more
+    expect(shown).toHaveLength(3);
+    expect(shown[2]).not.toBe(shown[1]);
+    expect(shown[2]).toEqual(shown[1]);
+    catalog.dispose();
   });
 });

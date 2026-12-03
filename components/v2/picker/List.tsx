@@ -89,7 +89,7 @@ export default function List({
               {s.rows.map((r) => {
                 n++;
                 if (n >= cap) return null;
-                const fx = facts.get(r.key)!;
+                const fx = facts(r);
                 return (
                   <ModelRow
                     key={`${s.title}-${r.key}`}

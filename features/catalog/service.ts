@@ -1,12 +1,24 @@
 import {
   canonicalIdForModel,
+  estimateCost,
+  hasUsableTokenRates,
+  resolveBasket,
   type MintDiscovery,
   type ModelManager,
   type ProviderManager,
 } from "@routstr/sdk";
 import type { DiscoveryAdapter } from "@routstr/sdk/discovery";
 import type { Model } from "@/types/models";
+import { Listings } from "./listings";
 import type { Route, RouteChoice, WalletView } from "./ports";
+
+/** A provider that serves a model, with the model as it lists it, and what the
+ *  SDK's price basket costs there. */
+export interface ProviderRoute {
+  baseUrl: string;
+  model: Model;
+  cost: number;
+}
 
 type Room = { context?: number; maxOut?: number; draws: boolean };
 
@@ -69,6 +81,10 @@ export class CatalogService {
   private latest = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private unwatch: (() => void) | undefined;
+  private listings: Listings | undefined;
+  // a change in routing while a pass finds the providers' mints, which come one provider at a time
+  private findingMints = false;
+  private missed = false;
 
   constructor(private deps: CatalogDeps) {}
 
@@ -87,10 +103,15 @@ export class CatalogService {
     });
     void this.refresh();
     this.timer = setInterval(() => void this.refresh(), REFRESH_EVERY_MS);
-    // the same models, ranked again
-    this.unwatch = this.deps.changes(() =>
-      this.set({ ...this.snapshot, models: [...this.snapshot.models] })
-    );
+    // the same models, ranked again: once a pass has all its providers' mints, not once per provider
+    this.unwatch = this.deps.changes(() => {
+      if (this.findingMints) this.missed = true;
+      else this.rankAgain();
+    });
+  }
+
+  private rankAgain(): void {
+    this.set({ ...this.snapshot, models: [...this.snapshot.models] });
   }
 
   dispose(): void {
@@ -240,28 +261,54 @@ export class CatalogService {
   rooms(): Record<string, Room> {
     const rooms: Record<string, Room> = {};
     const byModel: Record<string, Room> = {};
-    const mappings = this.deps.providerManager.getModelIdMappings();
     const off = new Set(this.deps.discoveryAdapter.getDisabledProviders());
-    for (const [base, models] of Object.entries(this.deps.discoveryAdapter.getCachedModels())) {
-      if (off.has(base)) continue;
-      for (const model of models as unknown as Model[]) {
-        const id = canonicalIdForModel(model as unknown as Parameters<typeof canonicalIdForModel>[0], mappings);
-        const room = (rooms[model.id] = byModel[id] ??= { draws: false });
-        if (model.architecture?.output_modalities?.includes("image")) room.draws = true;
-        const context = model.top_provider?.context_length || model.context_length;
-        const maxOut = model.top_provider?.max_completion_tokens;
-        if (context) room.context = Math.min(room.context ?? context, context);
-        if (maxOut) room.maxOut = Math.min(room.maxOut ?? maxOut, maxOut);
-      }
-    }
+    this.listed().each((base, listed, id) => {
+      if (off.has(base)) return;
+      const model = listed as unknown as Model;
+      const room = (rooms[model.id] = byModel[id] ??= { draws: false });
+      if (model.architecture?.output_modalities?.includes("image")) room.draws = true;
+      const context = model.top_provider?.context_length || model.context_length;
+      const maxOut = model.top_provider?.max_completion_tokens;
+      if (context) room.context = Math.min(room.context ?? context, context);
+      if (maxOut) room.maxOut = Math.min(room.maxOut ?? maxOut, maxOut);
+    });
     return rooms;
   }
 
-  /** Providers that serve this model, cheapest first, as routing ranks them. */
-  routes(modelId: string) {
-    return this.deps.providerManager.getProviderPriceRankingForModel(modelId, {
-      torMode: this.deps.torMode(),
-    });
+  /** The discovery cache, indexed; read again only when the SDK writes a new one. */
+  private listed(): Listings {
+    const cache = this.deps.discoveryAdapter.getCachedModels();
+    const mappings = this.deps.providerManager.getModelIdMappings();
+    if (this.listings?.cache !== cache || this.listings.mappings !== mappings) {
+      this.listings = new Listings(cache, mappings);
+    }
+    return this.listings;
+  }
+
+  /** Providers that serve this model, cheapest first: the SDK's own ranking
+   *  (getProviderPriceRankingForModel: on, not cooling down, on this network,
+   *  with token prices, by what its price basket costs, then by URL), read from
+   *  the index instead of a scan of every provider's list. */
+  routes(modelId: string): ProviderRoute[] {
+    const { discoveryAdapter, providerManager } = this.deps;
+    const onion = this.deps.torMode();
+    const off = new Set(discoveryAdapter.getDisabledProviders());
+    const basket = resolveBasket();
+    return this.listed()
+      .find(modelId)
+      .filter(
+        ({ base, model }) =>
+          !off.has(base) &&
+          base.includes(".onion") === onion &&
+          hasUsableTokenRates(model.sats_pricing) &&
+          !providerManager.isOnCooldown(base, modelId)
+      )
+      .map(({ base, model }) => ({
+        baseUrl: base,
+        model: model as unknown as Model,
+        cost: estimateCost(model.sats_pricing, basket).total,
+      }))
+      .sort((a, b) => a.cost - b.cost || a.baseUrl.localeCompare(b.baseUrl));
   }
 
   /** Where a send of this model is paid, by the SDK's own rule: the cheapest
@@ -328,24 +375,14 @@ export class CatalogService {
 
   // runs before the first pass can show anything: start() orders it so
   private seed(): void {
-    const torMode = this.deps.torMode();
-    const byId = new Map<string, Model>();
-    for (const models of Object.values(
-      this.deps.discoveryAdapter.getCachedModels()
-    )) {
-      for (const model of models as unknown as Model[]) {
-        // a model nobody can serve right now would show as loaded but never route
-        if (
-          !byId.has(model.id) &&
-          this.deps.providerManager.getBestProviderForModel(model.id, {
-            torMode,
-          })
-        ) {
-          byId.set(model.id, model);
-        }
-      }
-    }
-    if (byId.size) this.set({ models: [...byId.values()], loading: false });
+    const byId = new Map<string, Model | null>();
+    this.listed().each((_, listed) => {
+      const model = listed as unknown as Model;
+      // a model nobody can serve right now would show as loaded but never route
+      if (!byId.has(model.id)) byId.set(model.id, this.routes(model.id).length ? model : null);
+    });
+    const models = [...byId.values()].filter((m): m is Model => !!m);
+    if (models.length) this.set({ models, loading: false });
   }
 
   private async load(): Promise<void> {
@@ -374,7 +411,14 @@ export class CatalogService {
       if (!models.length)
         models = await modelManager.fetchModels(bases, true, show);
       this.set({ models: models as unknown as Model[], loading: false });
-      await mintDiscovery.discoverMints(bases);
+      this.findingMints = true;
+      try {
+        await mintDiscovery.discoverMints(bases);
+      } finally {
+        this.findingMints = false;
+        if (this.missed) this.rankAgain();
+        this.missed = false;
+      }
     } catch (error) {
       console.error("Could not load the model list", error);
       this.set({ ...this.snapshot, loading: false });
