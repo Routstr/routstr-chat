@@ -13,6 +13,10 @@ coverage
 out/
 build
 
+# signed release APKs (built by pakstr, see docs/APK-BUILDING.md)
+*.apk
+*.apk.signer-sha256
+
 # misc
 .DS_Store
 *.pem

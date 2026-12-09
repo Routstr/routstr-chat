@@ -1,0 +1,36 @@
+# zapstore.yaml — publisher config for `zsp` v2 (https://github.com/zapstore/zsp).
+# Run `zsp` in this folder to create the C1 proof, `zsp publish` to release.
+# Older zapstore.yaml files (pakstr era) are not compatible: zsp v2 errors on
+# unknown keys.
+#
+# Keep secrets out of this file. The publisher key comes from SIGN_WITH in .env
+# (a bunker URL), and the APK signing key never touches this machine's disk.
+
+# Source code, for display on the listing. Any NIP-34 viewer link works; zsp
+# canonicalises it to an naddr and never contacts the host.
+repository: https://gitworkshop.dev/npub1k3gq5z7hcz5062hh99hkagw38q4ypnmh2deyqtd9n3yt49k4f8ms0xchfg/relay.ngit.dev/routstr-chat
+
+# Where the APK comes from. A local path is uploaded to BLOSSOM_URL (default
+# https://cdn.zapstore.dev) at publish time. Point this at the public release
+# asset URL once the APK is attached to a release.
+release_source: ./build/com.routstr.chat.apk
+
+# New releases are published from the releases page above once `repository`
+# points at a forge zsp can read. Until then, publish locally.
+metadata_sources: []
+
+name: Routstr Chat
+summary: A fully local chat interface implementing the routstr protocol
+description: |
+  Chat with AI models paid per request in Cashu ecash. Your keys, your wallet
+  and your chats stay on your device; providers are reached over Nostr.
+license: MIT
+website: https://routstr.com
+tags: [nostr, ai, bitcoin, lightning, chat]
+
+icon: ./public/icons/icon-512.png
+
+supported_nips: ["01", "46", "60"]
+
+# Release channel. Omit for "main".
+# channel: main
