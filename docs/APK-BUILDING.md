@@ -80,8 +80,25 @@ curl -sSL -o /tmp/zsp \
 install -m 755 /tmp/zsp ~/.local/bin/zsp && zsp -v   # v2.2.0
 ```
 
-`SIGN_WITH` can also live in `.env` beside `PAKSTR_NSEC`; `zsp` reads it and
-refuses the file if other users can read it, so keep it 0600.
+`SIGN_WITH` must be **exported**, or it must live in `.env`. Shells differ and
+the failure is silent: `zsp` just reports no signer and `authorized: false`.
+
+| shell | exported (works) | not exported (silently ignored) |
+|---|---|---|
+| fish | `set -x SIGN_WITH 'bunker://…'` | `set SIGN_WITH 'bunker://…'` |
+| bash/zsh | `export SIGN_WITH='bunker://…'` | `SIGN_WITH='bunker://…'; zsp check` |
+| posix one-shot | `SIGN_WITH='bunker://…' zsp check` | — |
+
+Putting it in `.env` avoids the question entirely:
+
+```sh
+printf 'SIGN_WITH=%s\n' 'bunker://…' >> .env
+chmod 600 .env        # zsp refuses .env files other users can read
+zsp check
+```
+
+`.env` is gitignored. Keep it mode 0600, since anything that can read it can
+sign as the publisher while the bunker is connected.
 
 `zapstore.yaml` in this repo is written for zsp v2 (see the reference at
 `zsp skill`). `release_source` points at the local APK, so the run uploads it
