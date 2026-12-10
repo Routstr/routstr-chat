@@ -72,12 +72,23 @@ zsp check                        # read-only: listing, proof, published version
 zsp publish -q                   # signs and publishes
 ```
 
+`zsp` is not packaged for Fedora. Install the release binary:
+
+```sh
+curl -sSL -o /tmp/zsp \
+  https://github.com/zapstore/zsp/releases/download/v2.2.0/zsp-2.2.0-linux-amd64
+install -m 755 /tmp/zsp ~/.local/bin/zsp && zsp -v   # v2.2.0
+```
+
+`SIGN_WITH` can also live in `.env` beside `PAKSTR_NSEC`; `zsp` reads it and
+refuses the file if other users can read it, so keep it 0600.
+
 `zapstore.yaml` in this repo is written for zsp v2 (see the reference at
 `zsp skill`). `release_source` points at the local APK, so the run uploads it
 to `BLOSSOM_URL` (default `https://cdn.zapstore.dev`). Keep the committed file
 pointing at the tagged release URL once the APK is attached somewhere public.
 
-### Known blocker: the live C1 proof is not spec-compliant
+### Resolved: the live C1 proof was not spec-compliant
 
 `zsp v2.2.0` reports the app as `listed: true` but `proof: null` and
 `authorized: false`, so it refuses to publish. The cause is the **only**
@@ -123,7 +134,12 @@ the certificate inside the APK, so a wrong proof fails before publishing, not
 after. Confirm the result with `zsp check`: `proof` must be non-null and
 `authorized` must be `true` with `SIGN_WITH` set.
 
-Do not publish a release until the proof validates — the relay will refuse it.
+**Done on 2026-12-10.** The relay now holds a single kind-30509 event for
+`42c65e36…`, `content: ""`, `created_at` matching the signed message
+(event `b8e249b1…`, expires 2027-12-10). `zsp check` reports
+`proof.owner = npub130mznv…` and `published_version_code = 3`. The section above
+stays as the record of what was wrong and how to redo it if the proof ever
+lapses.
 
 ## Releasing, end to end
 
