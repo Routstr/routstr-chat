@@ -143,12 +143,17 @@ The signed message (for reference only, do not send it):
 With nak, signing as the publisher account:
 
   nak event -k 30509 \\
+    --created-at $CREATED \\
     -t d=$CERT \\
     -t signature=$SIG \\
     -t expiry=$EXP \\
     --content '' \\
     --sec <publisher-nsec-or-bunker> \\
     wss://relay.zapstore.dev
+
+--created-at is mandatory: the certificate signature covers that exact number,
+and nak would otherwise stamp the publishing time. The relay rejects a mismatch
+with "certificate signature: verification failed".
 
 Then confirm with:
 

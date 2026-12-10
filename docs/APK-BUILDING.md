@@ -160,6 +160,7 @@ Use the `signature` and `expiry` values it prints in place of the placeholders:
 
 ```sh
 nak event -k 30509 \
+  --created-at <created_at from the script> \
   -t d=42c65e3625bcdd0587a50c203ad37316963226d1cffdc707bebd76ebf30bf182 \
   -t signature=<signature from the script> \
   -t expiry=<expiry from the script> \
@@ -168,8 +169,14 @@ nak event -k 30509 \
   wss://relay.zapstore.dev
 ```
 
-Note `--content ''`: an empty content is mandatory. Copying the "signed message"
-line into `content` reproduces the pakstr bug and the relay ignores the event.
+`--created-at` is not optional. The certificate signature covers the exact
+`created_at` value, so without it `nak` stamps the publishing time and the relay
+answers `certificate signature: verification failed`. That is the failure this
+command is written to avoid.
+
+Note also `--content ''`: an empty content is mandatory. Copying the "signed
+message" line into `content` reproduces the pakstr bug and the relay ignores the
+event.
 
 Then confirm:
 
