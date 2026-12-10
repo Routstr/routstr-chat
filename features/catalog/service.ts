@@ -11,7 +11,8 @@ import {
 import type { DiscoveryAdapter } from "@routstr/sdk/discovery";
 import type { Model } from "@/types/models";
 import { Listings } from "./listings";
-import type { Route, RouteChoice, WalletView } from "./ports";
+import { ModelLists, type ModelList } from "./lists";
+import type { Route, RouteChoice, WalletView, WatchLatest } from "./ports";
 
 /** A provider that serves a model, with the model as it lists it, and what the
  *  SDK's price basket costs there. */
@@ -23,7 +24,7 @@ export interface ProviderRoute {
 
 type Room = { context?: number; maxOut?: number; draws: boolean };
 
-/** One job of our curated list ("Everyday", "Pictures"), its models best first. */
+/** One section of the picker ("Everyday", "Pictures"), its models best first. */
 export interface Job {
   name: string;
   ids: string[];
@@ -36,8 +37,11 @@ export interface CatalogDeps {
   mintDiscovery: Pick<MintDiscovery, "discoverMints">;
   /** The discovery cache is loaded from disk. */
   ready: Promise<unknown>;
-  /** Our curated models by job: with Routstr's picks, all the open network offers. */
-  curated: readonly Job[];
+  /** The model lists Ashen signs, by d tag, each with the copy built into
+   *  the app: with Routstr's picks, all the open network offers. */
+  lists: readonly ModelList[];
+  /** Signed list events as relays send them. */
+  watchLatest: WatchLatest;
   /** A remote routstrd node that pays, if any: then it is the only provider. */
   node(): string | undefined;
   torMode(): boolean;
@@ -94,8 +98,14 @@ export class CatalogService {
   // a change in routing while a pass finds the providers' mints, which come one provider at a time
   private findingMints = false;
   private missed = false;
+  private lists: ModelLists;
+  private unwatchLists: (() => void) | undefined;
+  // every model the providers serve, before the lists pick what is offered
+  private served: Model[] = [];
 
-  constructor(private deps: CatalogDeps) {}
+  constructor(private deps: CatalogDeps) {
+    this.lists = new ModelLists(deps.lists, deps.settings);
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -113,19 +123,24 @@ export class CatalogService {
     void this.refresh();
     this.timer = setInterval(() => void this.refresh(), REFRESH_EVERY_MS);
     // the same models, ranked again: once a pass has all its providers' mints, not once per provider
-    this.unwatch = this.deps.changes(() => {
-      if (this.findingMints) this.missed = true;
-      else this.rankAgain();
-    });
+    this.unwatch = this.deps.changes(this.changed);
+    // a newer list offers other models
+    this.unwatchLists = this.lists.watch(this.deps.watchLatest, this.changed);
   }
 
+  private changed = (): void => {
+    if (this.findingMints) this.missed = true;
+    else this.rankAgain();
+  };
+
   private rankAgain(): void {
-    this.set({ ...this.snapshot, models: [...this.snapshot.models] });
+    this.set({ ...this.snapshot, models: [...this.served] });
   }
 
   dispose(): void {
     clearInterval(this.timer);
     this.unwatch?.();
+    this.unwatchLists?.();
   }
 
   /** Turns a provider off on this device, or back on. On never overrides a
@@ -204,12 +219,13 @@ export class CatalogService {
     return this.listedAs(this.snapshot.models)(this.deps.discoveryAdapter.getRoutstr21Models());
   }
 
-  /** Our curated list, each job by the ids the list has its models under. */
+  /** The lists' jobs, each by the ids the providers list its models under. */
   jobs(): Job[] {
     const listed = this.listedAs(this.snapshot.models);
     // a model under its first job only
     const seen = new Set<string>();
-    return this.deps.curated
+    return this.lists
+      .jobs()
       .map((job) => ({ name: job.name, ids: listed(job.ids).filter((id) => !seen.has(id) && seen.add(id)) }))
       .filter((job) => job.ids.length);
   }
@@ -457,13 +473,14 @@ export class CatalogService {
       }
     } catch (error) {
       console.error("Could not load the model list", error);
-      this.set({ ...this.snapshot, loading: false });
+      this.set({ models: this.served, loading: false });
     }
   }
 
   private set(snapshot: Omit<CatalogSnapshot, "off" | "turnedOff">): void {
-    // the open network offers our curated list and Routstr's picks; a node of your own, everything it serves
-    const wanted = [...this.deps.curated.flatMap((job) => job.ids), ...this.deps.discoveryAdapter.getRoutstr21Models()];
+    // the open network offers the lists and Routstr's picks; a node of your own, everything it serves
+    this.served = snapshot.models;
+    const wanted = [...this.lists.jobs().flatMap((job) => job.ids), ...this.deps.discoveryAdapter.getRoutstr21Models()];
     const offered = new Set(this.deps.node() ? [] : this.listedAs(snapshot.models)(wanted));
     this.snapshot = {
       ...snapshot,

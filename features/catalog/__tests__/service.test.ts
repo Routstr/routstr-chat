@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Subject } from "rxjs";
+import type { NostrEvent } from "nostr-tools";
 import { CatalogService, PROVIDERS_OFF, type CatalogDeps } from "../service";
+import { KIND_MODEL_LIST, LISTS_AUTHOR, type ModelList } from "../lists";
 import { MODEL_ID_MAPPINGS, noopLogger, ProviderManager } from "@routstr/sdk";
 import { createDiscoveryAdapterFromStore, createMemoryDriver, createSdkStore } from "@routstr/sdk/storage";
 
@@ -48,7 +51,16 @@ function setup(cache: Record<string, unknown[]> = {}) {
   };
   const stamps: Record<string, number> = {};
   const picks: string[] = [];
-  const curated: { name: string; ids: string[] }[] = [];
+  // a chat list and a picture list, as built into the app, and the relays that send newer ones
+  const modelLists: ModelList[] = [
+    {
+      d: "chat",
+      builtIn: { at: 50, content: { models: ["glm-5.3", "gpt", "gone"], groups: [{ name: "Everyday", models: ["glm-5.3", "gpt", "gone"] }, { name: "Empty", models: ["gone"] }] } },
+      section: (group) => group ?? "More models",
+    },
+    { d: "pictures", builtIn: { at: 50, content: { models: ["pic", "gpt"] } }, section: () => "Pictures" },
+  ];
+  const relays = new Subject<{ event: NostrEvent | null }>();
   const changed = new Set<() => void>();
   const saved = new Map<string, string>();
   const deps = {
@@ -77,7 +89,8 @@ function setup(cache: Record<string, unknown[]> = {}) {
     },
     mintDiscovery: { discoverMints: vi.fn(async () => ({})) },
     ready: Promise.resolve(),
-    curated,
+    lists: modelLists,
+    watchLatest: () => relays,
     node: () => node,
     torMode: () => false,
     changes: (listener: () => void) => {
@@ -100,7 +113,7 @@ function setup(cache: Record<string, unknown[]> = {}) {
     lists,
     stamps,
     picks,
-    curated,
+    relays,
     saved,
     change: () => changed.forEach((listener) => listener()),
   };
@@ -561,7 +574,7 @@ describe("CatalogService.routes", () => {
     discoveryAdapter.setDisabledProviders!([OFF]);
     const providerManager = new ProviderManager(discoveryAdapter, store, noopLogger);
     providerManager.markFailed(COOL, "test", "gpt");
-    const catalog = new CatalogService({ discoveryAdapter, providerManager, torMode: () => tor } as unknown as CatalogDeps);
+    const catalog = new CatalogService({ discoveryAdapter, providerManager, torMode: () => tor, lists: [] } as unknown as CatalogDeps);
     return { catalog, providerManager };
   }
 
@@ -587,22 +600,69 @@ describe("CatalogService.picks", () => {
     expect(catalog.picks()).toEqual(["z-ai-glm-5-3", "gpt"]);
   });
 
-  it("with our curated list, are all the open network offers; with none of them listed, or on a node of your own, every model shows", async () => {
-    const { catalog, picks, curated, setNode } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("gpt"), model("pic"), model("other")] });
+  it("with the model lists, are all the open network offers; with none of their models served, or on a node of your own, every model shows", async () => {
+    const { catalog, picks, setNode, cache } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("gpt"), model("pic"), model("other")] });
     const offered = async () => (await catalog.refresh(), catalog.getSnapshot().models.map((m) => m.id));
     picks.push("gpt");
-    curated.push({ name: "Everyday", ids: ["glm-5.3", "gpt", "gone"] }, { name: "Pictures", ids: ["pic", "gpt"] }, { name: "Empty", ids: ["gone"] });
     expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic"]);
     expect(catalog.jobs()).toEqual([{ name: "Everyday", ids: ["z-ai-glm-5-3", "gpt"] }, { name: "Pictures", ids: ["pic"] }]);
     expect(catalog.picks()).toEqual(["gpt"]);
 
     picks.splice(0, picks.length, "gone");
-    curated.splice(0, curated.length);
-    expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic", "other"]);
+    cache[PUBLIC] = [model("one"), model("two")];
+    expect(await offered()).toEqual(["one", "two"]);
 
-    curated.push({ name: "Everyday", ids: ["gpt"] });
+    cache[PUBLIC] = [model("gpt"), model("other")];
     setNode(PUBLIC);
-    expect(await offered()).toEqual(["z-ai-glm-5-3", "gpt", "pic", "other"]);
+    expect(await offered()).toEqual(["gpt", "other"]);
+  });
+
+  // a list event as the relay layer passes it on, its signature checked
+  const list = (d: string, at: number, content: unknown, more: Partial<NostrEvent> = {}) =>
+    ({ event: { kind: KIND_MODEL_LIST, pubkey: LISTS_AUTHOR, created_at: at, tags: [["d", d]], content: JSON.stringify(content), id: "", sig: "", ...more } });
+
+  it("follow the newest list Ashen signs at once, and keep it for the next visit, unless the app brings a newer copy", async () => {
+    const { catalog, deps, relays, saved } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("pic"), model("other")] });
+    const offered = () => catalog.getSnapshot().models.map((m) => m.id);
+    catalog.start();
+    await vi.waitFor(() => expect(catalog.getSnapshot().loading).toBe(false));
+    expect(offered()).toEqual(["z-ai-glm-5-3", "pic"]);
+
+    relays.next(list("chat", 100, { models: ["other"], groups: [{ name: "Smartest", models: ["other"] }] }));
+    expect(offered()).toEqual(["pic", "other"]);
+    expect(catalog.jobs()).toEqual([{ name: "Smartest", ids: ["other"] }, { name: "Pictures", ids: ["pic"] }]);
+
+    // an older copy, another author's, another kind, a list that names no model: the newest holds
+    relays.next(list("chat", 99, { models: ["gpt"] }));
+    relays.next(list("chat", 101, { models: ["gpt"] }, { pubkey: "f".repeat(64) }));
+    relays.next(list("chat", 101, { models: ["gpt"] }, { kind: 30000 }));
+    relays.next(list("chat", 101, { models: [] }));
+    relays.next({ event: { ...list("chat", 101, {}).event, content: "not json" } });
+    expect(offered()).toEqual(["pic", "other"]);
+
+    catalog.dispose();
+    const next = new CatalogService(deps);
+    expect(next.jobs()).toEqual([]);
+    await next.refresh();
+    expect(next.jobs()).toEqual([{ name: "Smartest", ids: ["other"] }, { name: "Pictures", ids: ["pic"] }]);
+    expect(JSON.parse(saved.get("model_list:chat")!).at).toBe(100);
+
+    const updated = new CatalogService({ ...deps, lists: deps.lists.map((l) => ({ ...l, builtIn: { ...l.builtIn, at: 200 } })) });
+    await updated.refresh();
+    expect(updated.jobs()).toEqual([{ name: "Everyday", ids: ["z-ai-glm-5-3"] }, { name: "Pictures", ids: ["pic"] }]);
+  });
+
+  it("a newer list after a pass that failed still offers any model served", async () => {
+    const { catalog, modelManager, relays } = setup({ [PUBLIC]: [model("z-ai-glm-5-3"), model("pic"), model("other")] });
+    catalog.start();
+    await vi.waitFor(() => expect(catalog.getSnapshot().loading).toBe(false));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    modelManager.bootstrapProviders.mockRejectedValueOnce(new Error("offline"));
+    await catalog.refresh();
+
+    relays.next(list("chat", 100, { models: ["other"] }));
+    expect(catalog.getSnapshot().models.map((m) => m.id)).toEqual(["pic", "other"]);
+    catalog.dispose();
   });
 });
 

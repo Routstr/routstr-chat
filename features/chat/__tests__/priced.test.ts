@@ -150,7 +150,7 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
       } as never
     );
     const pm = new ProviderManager({} as never);
-    const catalog = new CatalogService({ providerManager: pm } as never);
+    const catalog = new CatalogService({ providerManager: pm, lists: [] } as never);
 
     expect(
       catalog.need(openai as never, pricedRequest(chat, "and now?", true))
@@ -194,7 +194,7 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
       } as never
     );
     const pm = new ProviderManager({} as never);
-    const catalog = new CatalogService({ providerManager: pm } as never);
+    const catalog = new CatalogService({ providerManager: pm, lists: [] } as never);
     const capped = catalog.need(long as never, pricedRequest([], "hi", true), 64_000);
 
     expect(capped).toBe(pm.getRequiredSatsForModel(long as never, sent!.messages, 64_000, sent as never));
@@ -209,7 +209,7 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
       image_pricing: { unit: "image", max_usd: 0.04, input_image_usd: 0.01, resolutions: ["1K"], qualities: [], tiers: [{ resolution: "1K", quality: null, usd: 0.04 }] },
     };
     const pm = new ProviderManager({} as never);
-    const catalog = new CatalogService({ providerManager: pm } as never);
+    const catalog = new CatalogService({ providerManager: pm, lists: [] } as never);
     const picture = { n: 1, resolution: "1K" };
     const yours = [{ type: "image_url", image_url: { url: "data:image/png;base64,CAT" } }];
     const from = catalog.need(painter as never, pricedRequest([], "the same cat, in snow", true), undefined, picture, yours);

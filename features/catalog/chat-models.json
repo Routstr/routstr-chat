@@ -1,0 +1,16 @@
+{
+  "at": 1796927996,
+  "content": {
+    "models": ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "claude-sonnet-5.5", "gemini-4-hydrogen", "kimi-k3.1-pro", "minimax-m4", "glm-5.4", "claude-fable-5.2", "gpt-6.2-astra", "gemini-4-neon", "gemini-4-carbon", "claude-opus-5.5", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash", "glm-5.3-flash", "claude-haiku-5.5", "gpt-6-luna", "hy4-flash", "minimax-m3.1-flash", "glm-5.3", "ergo-1.0", "deepseek-v4-pro-0813", "mimo-v2.6-pro", "qwen4-35b-a3b", "tinfoil-kimi-k3-1-pro", "tinfoil-deepseek-v4-1-flash", "e2ee-kimi-k3-1-pro-p", "e2ee-glm-5-3-p", "e2ee-glm-5-3-flash", "e2ee-deepseek-v4-1-flash-1017", "deepseek-v4-1-flash-1017-uncensored", "glm-5-3-flash-uncensored", "gemma-4-uncensored", "e2ee-deepseek-v4-1-flash-1017-abliterated", "venice-uncensored-1-2", "grok-4.20", "sonar-pro-search", "sonar-reasoning-pro", "sonar", "gemini-nano-banana-3", "gemini-3.1-flash-lite-image", "gpt-5.4-image-2", "gemini-3.1-flash-image"],
+    "groups": [
+      {"name": "Everyday", "models": ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "claude-sonnet-5.5", "gemini-4-hydrogen", "kimi-k3.1-pro", "minimax-m4", "glm-5.4"]},
+      {"name": "Smartest", "models": ["claude-fable-5.2", "gpt-6.2-astra", "gemini-4-neon", "gemini-4-carbon", "claude-opus-5.5"]},
+      {"name": "Fast and cheap", "models": ["deepseek-v4.1-flash-1017", "deepseek-v4.1-flash", "glm-5.3-flash", "claude-haiku-5.5", "gpt-6-luna", "hy4-flash", "minimax-m3.1-flash"]},
+      {"name": "Open weights", "models": ["glm-5.3", "ergo-1.0", "deepseek-v4-pro-0813", "mimo-v2.6-pro", "qwen4-35b-a3b"]},
+      {"name": "Private", "models": ["tinfoil-kimi-k3-1-pro", "tinfoil-deepseek-v4-1-flash", "e2ee-kimi-k3-1-pro-p", "e2ee-glm-5-3-p", "e2ee-glm-5-3-flash", "e2ee-deepseek-v4-1-flash-1017"]},
+      {"name": "Uncensored chat", "models": ["deepseek-v4-1-flash-1017-uncensored", "glm-5-3-flash-uncensored", "gemma-4-uncensored", "e2ee-deepseek-v4-1-flash-1017-abliterated", "venice-uncensored-1-2", "grok-4.20"]},
+      {"name": "Web search", "models": ["sonar-pro-search", "sonar-reasoning-pro", "sonar"]},
+      {"name": "Chat that draws", "models": ["gemini-nano-banana-3", "gemini-3.1-flash-lite-image", "gpt-5.4-image-2", "gemini-3.1-flash-image"]}
+    ]
+  }
+}

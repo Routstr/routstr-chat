@@ -7,6 +7,7 @@
  * the unit tests. Wallet checks end on the mint's coin states.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NEVER } from "rxjs";
 import {
   FakeHistory,
   memoryStorage,
@@ -210,7 +211,8 @@ describe("chat with real money", () => {
     const sdk = createSdk({ extraProviders: [kit.coreUrl] });
     const catalog = new CatalogService({
       ...sdk,
-      curated: [],
+      lists: [],
+      watchLatest: () => NEVER,
       node: () => undefined,
       settings: memoryStorage(),
     });

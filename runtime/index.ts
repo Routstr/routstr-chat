@@ -1,3 +1,4 @@
+import { from, switchMap } from "rxjs";
 import { SessionService, type Switcher } from "@/features/session/service";
 import { savedInIndexedDB } from "@/features/session/saved";
 import { bindOwner } from "./owner";
@@ -21,6 +22,8 @@ export const routing = createRouting({
   node: payingNode,
   // a local test stack's provider, given at build time
   extraProviders: (process.env.NEXT_PUBLIC_ROUTSTR_PROVIDERS ?? "").split(",").filter(Boolean),
+  // once the author's own relays are known, so the lists are asked where they are written
+  watchLatest: (author, filter) => from(relays.of(author).ready()).pipe(switchMap(() => relays.of(author).watchLatest(filter))),
 });
 
 if (typeof window !== "undefined") {

@@ -108,7 +108,7 @@ export function useCatalog() {
     // the discovery store hydrates late; re-read it whenever models change
     [standIn, catalog, models]
   );
-  // our curated list by job, as the picker groups the catalogue
+  // the model lists by section, as the picker groups the catalogue
   const jobs = useMemo(
     () => (standIn ? [] : catalog?.jobs() ?? []),
     // read with the picks, as models change

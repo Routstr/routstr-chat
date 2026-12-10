@@ -1,4 +1,7 @@
-import curated from "@/features/catalog/curated.json";
+import { NEVER } from "rxjs";
+import chatModels from "@/features/catalog/chat-models.json";
+import imageModels from "@/features/catalog/image-models.json";
+import type { WatchLatest } from "@/features/catalog/ports";
 import { CatalogService, PROVIDERS_OFF } from "@/features/catalog/service";
 import type { Sdk } from "@/features/payments/ports";
 import { createSdk } from "@/platform/sdk";
@@ -9,12 +12,19 @@ export function createRouting(options: {
   node(): string | undefined;
   /** Providers to add to discovery, for local test stacks. */
   extraProviders: string[];
+  /** Where the model lists come from; none: the copies built into the app. */
+  watchLatest?: WatchLatest;
 }) {
   const sdk = createSdk(options);
   const browser = typeof window !== "undefined";
   const catalog = new CatalogService({
     ...sdk,
-    curated,
+    lists: [
+      { d: "routstr-chat-models", builtIn: chatModels, section: (group) => group ?? "More models" },
+      // the picker holds chat and picture models alike: pictures as one section, uncensored ones apart
+      { d: "routstr-image-models", builtIn: imageModels, section: (group) => (group === "Uncensored" ? "Uncensored pictures" : "Pictures") },
+    ],
+    watchLatest: options.watchLatest ?? (() => NEVER),
     node: options.node,
     settings: browser
       ? window.localStorage

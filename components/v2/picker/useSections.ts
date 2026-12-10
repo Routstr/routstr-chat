@@ -96,7 +96,7 @@ export function useSections({
       const favs = favRows.filter(pass);
       if (favs.length) out.push({ title: "Favorites", rows: order(favs) });
       rest = rest.filter((r) => !groupIds.has(r.model.id));
-      // our curated list by job, then any model in none of them
+      // the model lists by section, then any model in none of them
       const jobs = cat.jobs.map((job) => ({ title: job.name, rows: order(rest.filter((r) => job.ids.includes(r.model.id))) })).filter((s) => s.rows.length);
       const jobbed = new Set(jobs.flatMap((s) => s.rows.map((r) => r.model.id)));
       const others = rest.filter((r) => !jobbed.has(r.model.id));

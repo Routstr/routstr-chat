@@ -1,0 +1,14 @@
+{
+  "at": 1796925471,
+  "content": {
+    "models": ["gpt-image-2-6-sunburst", "gpt-image-2-5-sunburst", "mai-image-2-7", "flux-3-1-image-fast", "seedream-5-5", "muse-image", "qwen-image-3-pro", "lustify-v8", "chroma"],
+    "groups": [
+      {"name": "Best", "models": ["gpt-image-2-6-sunburst", "gpt-image-2-5-sunburst"]},
+      {"name": "Best value", "models": ["mai-image-2-7"]},
+      {"name": "Everyday", "models": ["flux-3-1-image-fast", "seedream-5-5"]},
+      {"name": "Cheapest", "models": ["muse-image"]},
+      {"name": "Other languages", "models": ["qwen-image-3-pro"]},
+      {"name": "Uncensored", "models": ["lustify-v8", "chroma"]}
+    ]
+  }
+}
