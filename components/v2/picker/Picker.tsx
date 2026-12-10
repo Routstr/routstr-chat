@@ -189,7 +189,7 @@ export default function Picker({
           </p>
         ) : null}
         <SortMenu menu={menu} setMenu={setMenu} sortBtn={sortBtn} menuEl={menuEl} menuH={menuH} menuMore={menuMore} setMenuMore={setMenuMore} menuKey={menuKey} pickSort={pickSort} sort={listSort} dir={listDir} cat={cat} only={only} setOnly={setOnly} />
-        {(f.fits || f.web || f.priv || f.images || !!only) && total > 0 && (
+        {(f.fits || f.priv || f.images || !!only) && total > 0 && (
           <button className="sc-x" type="button" onClick={clearAll}>Clear</button>
         )}
         <span className="mp-hbal">{bal}</span>

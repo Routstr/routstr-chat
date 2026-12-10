@@ -6,7 +6,6 @@ import type { Filters } from "./helpers";
 
 const TOGGLES: { k: keyof Filters; label: string; short?: string; icon: IconName }[] = [
   { k: "fits", label: "Fits balance", icon: "wallet" },
-  { k: "web", label: "Web search", icon: "globe" },
   { k: "priv", label: "Private", icon: "shield" },
   { k: "images", label: "Makes images", short: "Images", icon: "image" },
 ];

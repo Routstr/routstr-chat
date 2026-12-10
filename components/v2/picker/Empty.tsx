@@ -28,7 +28,7 @@ export default function Empty({
   const catalog = useCatalogService();
   const [asking, setAsking] = useState(false);
   const query = q.trim();
-  const anyFilter = f.fits || f.web || f.priv || f.images || !!only;
+  const anyFilter = f.fits || f.priv || f.images || !!only;
   // no search and no filter, yet nothing: no provider answered, or every one is off (by hand, or
   // by a review check that failed)
   if (!query && !anyFilter && scope === "all" && !catalog?.allOff())

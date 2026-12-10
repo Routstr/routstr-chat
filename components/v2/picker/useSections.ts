@@ -62,14 +62,13 @@ export function useSections({
   // the deal where the row's message would go: its pin, or the provider it is limited to
   const dealOf = useCallback((r: Row) => offList(routeOf(r).model), [routeOf]);
   const searching = q.trim().length > 0;
-  const filtering = searching || f.fits || f.web || f.priv || f.images || !!only;
+  const filtering = searching || f.fits || f.priv || f.images || !!only;
 
   const sections = useMemo<Section[]>(() => {
     const rank = (r: Row) => searchRank(r.model, makerLabel(makerOf(r.model)), q);
     const pass = (r: Row) => {
       const m = r.model;
       if (searching && !rank(r)) return false;
-      if (f.web && !cat.web.has(m.id)) return false;
       if (f.priv && !isPrivate(m)) return false;
       if (f.images && !draws(m)) return false;
       if (only) {
