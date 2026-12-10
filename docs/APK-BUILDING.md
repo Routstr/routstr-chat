@@ -143,3 +143,53 @@ Do not publish a release until the proof validates — the relay will refuse it.
 - The bunker URL and PIN belong in `.env` too, and it stays owner-only.
 - If the APK signing root is lost, the app can never be updated — Android has no
   way to change a signer without a signing lineage. Back it up somewhere safe.
+
+## Publishing the NIP-C1 proof (step by step)
+
+Run the script, then publish what it prints. `nak` signs with a bunker directly,
+so no nsec has to be on this machine:
+
+```sh
+cd ~/projects/routstr_main/routstr-chat
+
+PAKSTR_TOOL_DIR=/tmp/pakstr \
+  ./scripts/nip-c1-proof.sh npub130mznv74rxs032peqym6g3wqavh472623mt3z5w73xq9r6qqdufs7ql29s
+```
+
+Use the `signature` and `expiry` values it prints in place of the placeholders:
+
+```sh
+nak event -k 30509 \
+  -t d=42c65e3625bcdd0587a50c203ad37316963226d1cffdc707bebd76ebf30bf182 \
+  -t signature=<signature from the script> \
+  -t expiry=<expiry from the script> \
+  --content '' \
+  --sec 'bunker://<remote-signer>?relay=…&secret=…' \
+  wss://relay.zapstore.dev
+```
+
+Note `--content ''`: an empty content is mandatory. Copying the "signed message"
+line into `content` reproduces the pakstr bug and the relay ignores the event.
+
+Then confirm:
+
+```sh
+SIGN_WITH='bunker://…' zsp check
+```
+
+`proof` must be non-null and `authorized` must be `true`. If `proof` is still
+null, check `created_at` on the published event equals the `created_at` the
+script printed — the certificate signature covers that number, so any edit
+invalidates it.
+
+Verify the signature offline before publishing, if you want certainty:
+
+```sh
+apksigner verify --print-certs-pem build/com.routstr.chat.apk \
+  | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' > /tmp/cert.pem
+openssl x509 -in /tmp/cert.pem -pubkey -noout > /tmp/pub.pem
+printf '%s' "Verifying at <created_at> until <expiry> that I control the following Nostr public key: 8bf629b3d519a0f8a8390137a445c0eb2f5f2b4a8ed71151de898051e8006f13" \
+  | openssl dgst -sha256 -verify /tmp/pub.pem -signature <(echo '<signature>' | base64 -d)
+```
+
+That prints `Verified OK` when the proof is good.

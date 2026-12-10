@@ -12,8 +12,8 @@ app:
   appId: com.routstr.chat        # REQUIRED. Java package id; also feeds key derivation.
   appName: "Routstr Chat"                  # REQUIRED. Launcher label.
   # Using auto requires a stable SemVer Git tag pointing exactly at HEAD.
-  versionName: "0.3.8"           # REQUIRED. Human-readable version.
-  versionCode: 4                 # REQUIRED. Monotonic integer. 0.3.7 shipped as code 3 on Zapstore.
+  versionName: "0.4.0"           # REQUIRED. Human-readable version.
+  versionCode: 4                 # REQUIRED. Monotonic. 0.3.7 shipped as code 3; 0.4.0 is code 4.
   description: "Nostr-native AI chat with Bitcoin Lightning payments via Cashu ecash"  # OPTIONAL.
   icon: ./public/icons/icon-512.png          # OPTIONAL. Resolved relative to this file.
   splash:                          # OPTIONAL.
