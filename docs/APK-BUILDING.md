@@ -23,7 +23,8 @@ published on Zapstore.
 - The release certificate is
   `42c65e3625bcdd0587a50c203ad37316963226d1cffdc707bebd76ebf30bf182`.
   Every APK must carry it or Android refuses the update.
-- Releases published so far: `0.3.7` (versionCode 3).
+- Releases published so far: `0.3.7` (code 3), `0.4.0` (code 4, published
+  2026-12-10, release `ad97b71e…`, APK `55ae6579…` on `cdn.zapstore.dev`).
   **versionCode must increase at every publish.**
 
 ## Build a release
