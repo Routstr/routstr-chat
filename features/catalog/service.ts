@@ -480,7 +480,7 @@ export class CatalogService {
   private set(snapshot: Omit<CatalogSnapshot, "off" | "turnedOff">): void {
     // the open network offers the lists and Routstr's picks; a node of your own, everything it serves
     this.served = snapshot.models;
-    const wanted = [...this.lists.jobs().flatMap((job) => job.ids), ...this.deps.discoveryAdapter.getRoutstr21Models()];
+    const wanted = [...this.lists.ids(), ...this.deps.discoveryAdapter.getRoutstr21Models()];
     const offered = new Set(this.deps.node() ? [] : this.listedAs(snapshot.models)(wanted));
     this.snapshot = {
       ...snapshot,

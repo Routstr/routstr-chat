@@ -25,19 +25,20 @@ export interface Signed {
 export interface ModelList {
   d: string;
   builtIn: Signed;
-  /** The picker section a group of the list shows in; null: the models in
-   *  no group. Groups given the same section show as one. */
-  section(group: string | null): string;
+  /** The picker section a group of the list shows in. Groups given the same
+   *  section show as one; a model in no group shows with the picker's others. */
+  section(group: string): string;
 }
 
 type Settings = Pick<Storage, "getItem" | "setItem">;
+type Offer = { ids: string[]; jobs: Job[] };
 
 const ids = (value: unknown): string[] | null =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : null;
 
-/** A list's models by section, or null when it is not a list or lists no
- *  model. A group names only models the list has. */
-export function jobsOf(content: unknown, section: ModelList["section"]): Job[] | null {
+/** What a list offers: its models, and its groups by section. Null when it is
+ *  not a list or lists no model. A group names only models the list has. */
+function read(content: unknown, section: ModelList["section"]): Offer | null {
   if (!content || typeof content !== "object") return null;
   const { models, groups } = content as Record<string, unknown>;
   const all = ids(models);
@@ -48,9 +49,7 @@ export function jobsOf(content: unknown, section: ModelList["section"]): Job[] |
     const members = ids(models)?.filter((id) => listed.has(id));
     return typeof name === "string" && members ? [{ name: section(name), ids: members }] : [];
   });
-  const grouped = new Set(jobs.flatMap((job) => job.ids));
-  const rest = all.filter((id) => !grouped.has(id));
-  return rest.length ? [...jobs, { name: section(null), ids: rest }] : jobs;
+  return { ids: all, jobs };
 }
 
 const parse = (text: string | null): unknown => {
@@ -63,26 +62,38 @@ const parse = (text: string | null): unknown => {
 
 const storageKey = (d: string) => `model_list:${d}`;
 
+// a signed copy as the picker offers it, or null when it is not one
+function offerOf(list: ModelList, signed: unknown): (Offer & { at: number }) | null {
+  const { at, content } = (signed ?? {}) as Partial<Signed>;
+  if (typeof at !== "number") return null;
+  const offer = read(content, list.section);
+  return offer && { at, ...offer };
+}
+
 /**
  * The lists the open network offers, each the newest one Ashen signed: the
  * one this device kept from the last visit at once, a newer one as relays
  * send it, and the copy built into the app until one comes.
  */
 export class ModelLists {
-  // each list's jobs, and when Ashen signed them
-  private current = new Map<string, { at: number; jobs: Job[] }>();
+  // what each list offers, and when Ashen signed it
+  private current = new Map<string, Offer & { at: number }>();
 
   constructor(
     private lists: readonly ModelList[],
     private settings: Settings
   ) {
     for (const list of lists) {
+      const kept = offerOf(list, parse(settings.getItem(storageKey(list.d))));
+      const builtIn = offerOf(list, list.builtIn) ?? { at: 0, ids: [], jobs: [] };
       // the copy kept from the last visit, unless an update of the app brought a newer one
-      const kept = parse(settings.getItem(storageKey(list.d))) as { at?: unknown; content?: unknown } | null;
-      const at = typeof kept?.at === "number" && kept.at > list.builtIn.at ? kept.at : null;
-      const jobs = at === null ? null : jobsOf(kept!.content, list.section);
-      this.current.set(list.d, at !== null && jobs ? { at, jobs } : { at: list.builtIn.at, jobs: jobsOf(list.builtIn.content, list.section) ?? [] });
+      this.current.set(list.d, kept && kept.at > builtIn.at ? kept : builtIn);
     }
+  }
+
+  /** Every model the lists offer. */
+  ids(): string[] {
+    return this.lists.flatMap((list) => this.current.get(list.d)!.ids);
   }
 
   /** Every list's sections, in the order of the lists. */
@@ -117,9 +128,9 @@ export class ModelLists {
     if (event.kind !== KIND_MODEL_LIST || event.pubkey !== LISTS_AUTHOR || d !== list.d) return false;
     if (event.created_at <= this.current.get(list.d)!.at) return false;
     const content = parse(event.content);
-    const jobs = jobsOf(content, list.section);
-    if (!jobs) return false;
-    this.current.set(list.d, { at: event.created_at, jobs });
+    const offer = offerOf(list, { at: event.created_at, content });
+    if (!offer) return false;
+    this.current.set(list.d, offer);
     try {
       this.settings.setItem(storageKey(list.d), JSON.stringify({ at: event.created_at, content }));
     } catch (error) {

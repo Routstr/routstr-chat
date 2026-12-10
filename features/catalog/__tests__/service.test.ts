@@ -56,9 +56,9 @@ function setup(cache: Record<string, unknown[]> = {}) {
     {
       d: "chat",
       builtIn: { at: 50, content: { models: ["glm-5.3", "gpt", "gone"], groups: [{ name: "Everyday", models: ["glm-5.3", "gpt", "gone"] }, { name: "Empty", models: ["gone"] }] } },
-      section: (group) => group ?? "More models",
+      section: (group) => group,
     },
-    { d: "pictures", builtIn: { at: 50, content: { models: ["pic", "gpt"] } }, section: () => "Pictures" },
+    { d: "pictures", builtIn: { at: 50, content: { models: ["pic", "gpt"], groups: [{ name: "Best", models: ["pic", "gpt"] }] } }, section: () => "Pictures" },
   ];
   const relays = new Subject<{ event: NostrEvent | null }>();
   const changed = new Set<() => void>();
@@ -660,8 +660,10 @@ describe("CatalogService.picks", () => {
     modelManager.bootstrapProviders.mockRejectedValueOnce(new Error("offline"));
     await catalog.refresh();
 
+    // a model in no group is offered, with the picker's other models
     relays.next(list("chat", 100, { models: ["other"] }));
     expect(catalog.getSnapshot().models.map((m) => m.id)).toEqual(["pic", "other"]);
+    expect(catalog.jobs()).toEqual([{ name: "Pictures", ids: ["pic"] }]);
     catalog.dispose();
   });
 });

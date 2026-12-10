@@ -20,7 +20,7 @@ export function createRouting(options: {
   const catalog = new CatalogService({
     ...sdk,
     lists: [
-      { d: "routstr-chat-models", builtIn: chatModels, section: (group) => group ?? "More models" },
+      { d: "routstr-chat-models", builtIn: chatModels, section: (group) => group },
       // the picker holds chat and picture models alike: pictures as one section, uncensored ones apart
       { d: "routstr-image-models", builtIn: imageModels, section: (group) => (group === "Uncensored" ? "Uncensored pictures" : "Pictures") },
     ],
