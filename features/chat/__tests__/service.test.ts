@@ -551,9 +551,10 @@ describe("ChatService: answer and payment are separate", () => {
     expect(provider.last.signal.aborted).toBe(true);
   });
 
-  it("writes no error into history", async () => {
+  it("writes no error into history, nor the words before it", async () => {
     const turn = await chat.send("c", "Q1", model);
     await flush();
+    provider.last.callbacks.onStreamingUpdate("The answer is ");
     provider.last.callbacks.onMessageAppend({
       role: "system",
       content: "Uncaught Error: Insufficient balance",

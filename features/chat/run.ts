@@ -19,7 +19,7 @@ export interface RunSnapshot {
   requestId?: string;
   /** What the request cost, when the payment says so itself. */
   sats?: number;
-  /** The answer to save: the full reply, or what arrived before Stop or a failure. */
+  /** The answer: the full reply, or what arrived before Stop or a failure. */
   message?: Message;
   error?: string;
   /** Something the person should know that did not stop the answer. */

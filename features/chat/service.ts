@@ -32,8 +32,8 @@ const askingLock = (turn: string) => `routstr-chat-asking:${turn}`;
 
 export interface Turn {
   run: RequestRun;
-  /** The answer on disk, or undefined when none arrived or it could not be
-   *  saved (the run's warning says which). */
+  /** The answer on disk, or undefined when none arrived, the run failed or
+   *  it could not be saved. */
   reply: Promise<StoredMessage | undefined>;
   /** The payment finished: the account's payment lock is released. */
   settled: Promise<void>;
@@ -284,8 +284,8 @@ export class ChatService {
     model: ChatModel,
     claim: AbortController
   ): Promise<StoredMessage | undefined> {
-    const { message } = run.getSnapshot();
-    if (!message) return undefined;
+    const { message, phase } = run.getSnapshot();
+    if (!message || phase === "failed") return undefined;
     try {
       // Stop ends a slow file upload; the copy on this device is kept
       const kept = await this.deps.attachments.forSave(message, claim.signal);
