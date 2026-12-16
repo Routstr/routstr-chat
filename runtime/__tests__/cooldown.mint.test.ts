@@ -42,7 +42,7 @@ it("leaves out a provider that failed a reply for a model, in the picker too", a
     keys: credit.keys,
     purse: wallet.purse,
     sdk: routing.payments,
-    spending: () => ({ mode: "apikeys" }),
+    payingNode: () => null,
     ...emptyDevice(),
   });
   const ranked = () => routing.catalog.routes(MODEL).map((r) => r.baseUrl);

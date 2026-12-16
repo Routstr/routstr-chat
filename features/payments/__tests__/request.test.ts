@@ -44,22 +44,18 @@ function heldFetch() {
   return { request, calls };
 }
 
-async function setup(
-  spending: { mode: "apikeys" | "xcashu"; node?: typeof NODE } = {
-    mode: "apikeys",
-  }
-) {
+async function setup(node: typeof NODE | null = null) {
   const credit = fakeKeys();
   await credit.keys.ready();
   const wallet = fakePurse();
   const fetch = heldFetch();
   const sdk = fakeSdk(fetch.request);
-  const current = { spending };
+  const current = { node };
   const pay = createPay({
     keys: credit.keys,
     purse: wallet.purse,
     sdk,
-    spending: () => current.spending,
+    payingNode: () => current.node,
     live: () => true,
   });
   return {
@@ -85,7 +81,7 @@ async function paidInOneOfTwoTabs(disk: StorageDriver = createMemoryDriver()) {
     keys: here,
     purse: fakePurse().purse,
     sdk: fakeSdk(fetchAI),
-    spending: () => ({ mode: "apikeys" }),
+    payingNode: () => null,
     live: () => true,
   });
   const paying = pay(request, callbacks(), new AbortController().signal);
@@ -310,19 +306,16 @@ describe("sdkWallet", () => {
 });
 
 describe("createPay", () => {
-  it("pays with API keys by default and X-Cashu when chosen", async () => {
-    const a = await setup();
-    void a.pay(request, callbacks(), new AbortController().signal);
+  it("gives the SDK this account's provider key for direct payments", async () => {
+    const { pay, credit, fetch } = await setup();
+    credit.keys.storage().setApiKey(P1, "direct-key");
+    const sent = pay(request, callbacks(), new AbortController().signal);
     await tick();
-    expect(a.fetch.calls[0].args[0]).toMatchObject({
-      mode: "apikeys",
-      modelId: "m",
-    });
-
-    const b = await setup({ mode: "xcashu" });
-    void b.pay(request, callbacks(), new AbortController().signal);
-    await tick();
-    expect(b.fetch.calls[0].args[0]).toMatchObject({ mode: "xcashu" });
+    const [options] = fetch.calls[0].args;
+    expect(options.modelId).toBe("m");
+    expect(options.storageAdapter!.getApiKey(P1)?.key).toBe("direct-key");
+    fetch.calls[0].finish();
+    await sent;
   });
 
   it("gives a picture model the question's words and pictures, and nothing else", async () => {
@@ -579,7 +572,7 @@ describe("createPay", () => {
       keys,
       purse,
       sdk,
-      spending: () => ({ mode: "apikeys" }),
+      payingNode: () => null,
       live: () => true,
     });
     const answered = pay(request, callbacks(), new AbortController().signal);
@@ -639,19 +632,13 @@ describe("createPay", () => {
 
 describe("createPay in node mode", () => {
   it("routes only to the node, with the node's key, and never spends the wallet", async () => {
-    const { pay, fetch, credit, sdk, wallet } = await setup({
-      mode: "xcashu",
-      node: NODE,
-    });
+    const { pay, fetch, credit, sdk, wallet } = await setup(NODE);
     void pay(request, callbacks(), new AbortController().signal);
     await tick();
     const [options] = fetch.calls[0].args;
 
     expect(sdk.ensureNode).toHaveBeenCalledWith(NODE.url);
-    expect(options).toMatchObject({
-      forcedProvider: NODE.url,
-      mode: "apikeys",
-    });
+    expect(options.forcedProvider).toBe(NODE.url);
     expect(options.storageAdapter!.getApiKey(NODE.url)?.key).toBe("node-key");
     expect(credit.keys.flush).toHaveBeenCalledWith("node");
     await expect(options.walletAdapter!.sendToken(MINT, 7)).rejects.toThrow(
@@ -661,7 +648,7 @@ describe("createPay in node mode", () => {
   });
 
   it("pays with the node's new key after it was connected again", async () => {
-    const { pay, fetch, credit } = await setup({ mode: "apikeys", node: NODE });
+    const { pay, fetch, credit } = await setup(NODE);
     credit.stores.node.storage.setApiKey(NODE.url, "old-node-key");
 
     void pay(request, callbacks(), new AbortController().signal);
@@ -672,12 +659,12 @@ describe("createPay in node mode", () => {
   });
 
   it("stops spending when the node changes mid-request", async () => {
-    const { pay, fetch, current } = await setup({ mode: "apikeys" });
+    const { pay, fetch, current } = await setup();
     void pay(request, callbacks(), new AbortController().signal);
     await tick();
     const sdkPays = fetch.calls[0].args[0].walletAdapter!;
 
-    current.spending = { mode: "apikeys", node: NODE };
+    current.node = NODE;
 
     await expect(sdkPays.sendToken(MINT, 7)).rejects.toMatchObject({
       name: "AbortError",
@@ -685,14 +672,11 @@ describe("createPay in node mode", () => {
   });
 
   it("never routes a node request after node mode was turned off while it waited", async () => {
-    const { pay, fetch, credit, sdk, current } = await setup({
-      mode: "apikeys",
-      node: NODE,
-    });
+    const { pay, fetch, credit, sdk, current } = await setup(NODE);
     const release = await credit.keys.lock();
     const paying = pay(request, callbacks(), new AbortController().signal);
 
-    current.spending = { mode: "apikeys" };
+    current.node = null;
     release();
 
     await expect(paying).rejects.toMatchObject({ name: "AbortError" });
@@ -701,12 +685,9 @@ describe("createPay in node mode", () => {
   });
 
   it("never routes a node request after node mode was turned off while the node's models loaded", async () => {
-    const { pay, fetch, sdk, current } = await setup({
-      mode: "apikeys",
-      node: NODE,
-    });
+    const { pay, fetch, sdk, current } = await setup(NODE);
     sdk.ensureNode.mockImplementationOnce(async () => {
-      current.spending = { mode: "apikeys" };
+      current.node = null;
     });
 
     await expect(
@@ -718,7 +699,7 @@ describe("createPay in node mode", () => {
   });
 
   it("words the SDK's failures for someone the node pays for", async () => {
-    const { pay, fetch } = await setup({ mode: "apikeys", node: NODE });
+    const { pay, fetch } = await setup(NODE);
     const cb = callbacks();
     void pay(request, cb, new AbortController().signal);
     await tick();
@@ -735,7 +716,7 @@ describe("createPay in node mode", () => {
   });
 
   it("words a picture's failure as the node's too", async () => {
-    const { pay, sdk } = await setup({ mode: "apikeys", node: NODE });
+    const { pay, sdk } = await setup(NODE);
     sdk.pictures.mockRejectedValueOnce(new Error("Insufficient balance: need 163 sats"));
 
     await expect(

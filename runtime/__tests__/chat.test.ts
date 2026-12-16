@@ -12,7 +12,7 @@ import {
   MINT,
   tokenOf,
 } from "@/features/payments/__tests__/fakes";
-import type { Sdk, Spending } from "@/features/payments/ports";
+import type { PayingNode, Sdk } from "@/features/payments/ports";
 import type { ApiKeyEntry } from "@routstr/sdk/wallet";
 import { createAccountChat } from "../chat";
 
@@ -24,7 +24,7 @@ const model = { id: "m" };
 
 /** An account's chat over a provider the test drives through the real
  *  payment path (lock, wallet binding, SDK call). */
-async function setup(spending: () => Spending = () => ({ mode: "apikeys" })) {
+async function setup(payingNode: () => PayingNode | null = () => null) {
   const credit = fakeKeys();
   await credit.keys.ready();
   const wallet = fakePurse();
@@ -45,7 +45,7 @@ async function setup(spending: () => Spending = () => ({ mode: "apikeys" })) {
     keys: credit.keys,
     purse: wallet.purse,
     sdk,
-    spending,
+    payingNode,
     ...emptyDevice(),
   });
   /** Credit at a provider, last used long ago, so an automatic refund takes it. */
@@ -173,9 +173,9 @@ describe("createAccountChat", () => {
     expect(wallet.received).toHaveLength(2);
   });
 
-  it("names what each provider's key spends first, the same object until it changes, and no keys when X-Cashu or a node pays", async () => {
-    let spending: Spending = { mode: "apikeys" };
-    const { account, credit } = await setup(() => spending);
+  it("names what each provider's key spends first, the same object until it changes, and no keys when a node pays", async () => {
+    let node: PayingNode | null = null;
+    const { account, credit } = await setup(() => node);
     expect(account.held.keys()).toEqual({});
 
     const storage = credit.keys.storage();
@@ -187,9 +187,7 @@ describe("createAccountChat", () => {
     storage.updateApiKeyBalance("https://a.example/", 25);
     expect(account.held.keys()).toEqual({ "https://a.example/": 25 });
 
-    spending = { mode: "xcashu" };
-    expect(account.held.keys()).toBeNull();
-    spending = { mode: "apikeys", node: { url: "https://node.example/", apiKey: "sk-n" } };
+    node = { url: "https://node.example/", apiKey: "sk-n" };
     expect(account.held.keys()).toBeNull();
     account.dispose();
   });
@@ -219,7 +217,7 @@ describe("held", () => {
       keys: credit.keys,
       purse: fakePurse().purse,
       sdk: fakeSdk(),
-      spending: () => ({ mode: "apikeys" }),
+      payingNode: () => null,
       ...emptyDevice(),
       otherDevices: {
         keys: () => others,
@@ -269,7 +267,7 @@ describe("held", () => {
       keys: credit.keys,
       purse: fakePurse().purse,
       sdk: fakeSdk(),
-      spending: () => ({ mode: "apikeys" }),
+      payingNode: () => null,
       ...emptyDevice(),
       otherDevices: {
         keys: () => others,

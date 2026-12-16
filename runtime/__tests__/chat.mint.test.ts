@@ -14,23 +14,22 @@ import {
   passThroughAttachments,
 } from "@/features/chat/__tests__/fakes";
 import { emptyDevice, fakeKeys } from "@/features/payments/__tests__/fakes";
-import type { Spending } from "@/features/payments/ports";
 import { getKit } from "@/tests/kit";
 import { createAccountChat } from "../chat";
 import { createRouting } from "../routing";
 import { CatalogService } from "@/features/catalog/service";
-import type { Sdk } from "@/features/payments/ports";
+import type { PayingNode, Sdk } from "@/features/payments/ports";
 import type { Model } from "@/types/models";
 import { createSdk } from "@/platform/sdk";
 import { kitPurse } from "./kitPurse";
 
 const kit = getKit();
 
-let spending: Spending;
+let node: PayingNode | null;
 let routing: ReturnType<typeof createRouting>;
 
 beforeEach(async () => {
-  spending = { mode: "apikeys" };
+  node = null;
   routing = createRouting({
     node: () => undefined,
     extraProviders: [kit.coreUrl],
@@ -56,7 +55,7 @@ async function account(owner = "alice", sats = 300) {
       keys: credit.keys,
       purse: wallet.purse,
       sdk: routing.payments,
-      spending: () => spending,
+      payingNode: () => node,
       ...emptyDevice(),
     });
   return { chat: session(), session, wallet, credit, history };
@@ -164,80 +163,57 @@ describe("chat with real money", () => {
     reopened.dispose();
   });
 
-  it("keeps the change from a legacy X-Cashu reply", async () => {
-    spending = { mode: "xcashu" };
-    const { chat, wallet, credit } = await account();
+  it("keeps a reply's reasoning, live and saved", async () => {
+    const { chat, history } = await account();
+    const thoughts: string[] = [];
 
-    const turn = await chat.chat.send("c", "hello", model());
+    const turn = await chat.chat.send("c", "why? [kit:think]", model());
+    turn.run.subscribe(() => thoughts.push(turn.run.getSnapshot().thinking));
+    const reply = await turn.reply;
     await turn.settled;
 
-    expect(turn.run.getSnapshot().phase).toBe("done");
-    expect(credit.keys.storage().getAllApiKeys()).toEqual([]);
-    // core charges X-Cashu in whole sats
-    expect(wallet.sats).toBeGreaterThanOrEqual(299);
-    await settledAndUnspent(wallet);
+    expect(thoughts.some((t) => t.includes("Thinking about it."))).toBe(true);
+    expect(reply?.content).toEqual([
+      expect.objectContaining({
+        type: "text",
+        thinking: expect.stringContaining("Thinking about it."),
+      }),
+    ]);
+    expect(history.branch("c")[1].content).toEqual(reply?.content);
     chat.dispose();
   });
 
-  for (const mode of ["apikeys", "xcashu"] as const) {
-    it(`keeps a reply's reasoning, live and saved (${mode})`, async () => {
-      spending = { mode };
-      const { chat, history } = await account();
-      const thoughts: string[] = [];
+  it("never pays a provider that is turned off, and pays it again once it is back on", async () => {
+    const { chat, session, wallet } = await account();
+    const unpinned = { id: "kit-cheap" };
 
-      const turn = await chat.chat.send("c", "why? [kit:think]", model());
-      turn.run.subscribe(() => thoughts.push(turn.run.getSnapshot().thinking));
-      const reply = await turn.reply;
+    routing.catalog.setProviderOn(kit.coreUrl, false);
+    try {
+      expect(routing.catalog.routes("kit-cheap")).toEqual([]);
+      const turn = await chat.chat.send("c", "hello", unpinned);
       await turn.settled;
 
-      // X-Cashu arrives whole from core, but its reasoning still shows
-      expect(thoughts.some((t) => t.includes("Thinking about it."))).toBe(true);
-      expect(reply?.content).toEqual([
-        expect.objectContaining({
-          type: "text",
-          thinking: expect.stringContaining("Thinking about it."),
-        }),
-      ]);
-      expect(history.branch("c")[1].content).toEqual(reply?.content);
+      expect(turn.run.getSnapshot().phase).toBe("failed");
+      expect(await kit.upstream.requests()).toEqual([]);
+      expect(wallet.sats).toBe(300);
+    } finally {
+      routing.catalog.setProviderOn(kit.coreUrl, true);
       chat.dispose();
-    });
-  }
-
-  it.each(["apikeys", "xcashu"] as const)(
-    "never pays a provider that is turned off, and pays it again once it is back on (%s)",
-    async (mode) => {
-      spending = { mode };
-      const { chat, session, wallet } = await account();
-      const unpinned = { id: "kit-cheap" };
-
-      routing.catalog.setProviderOn(kit.coreUrl, false);
-      try {
-        expect(routing.catalog.routes("kit-cheap")).toEqual([]);
-        const turn = await chat.chat.send("c", "hello", unpinned);
-        await turn.settled;
-
-        expect(turn.run.getSnapshot().phase).toBe("failed");
-        expect(await kit.upstream.requests()).toEqual([]);
-        expect(wallet.sats).toBe(300);
-      } finally {
-        routing.catalog.setProviderOn(kit.coreUrl, true);
-        chat.dispose();
-      }
-
-      // back on: the next start trusts the test stack's provider again, and pays it
-      routing = createRouting({
-        node: () => undefined,
-        extraProviders: [kit.coreUrl],
-      });
-      await routing.catalog.refresh();
-      const next = session();
-      const turn = await next.chat.send("c", "again", unpinned);
-      await turn.settled;
-      expect(turn.run.getSnapshot().phase).toBe("done");
-      expect(wallet.sats).toBeLessThan(300);
-      next.dispose();
     }
-  );
+
+    // back on: the next start trusts the test stack's provider again, and pays it
+    routing = createRouting({
+      node: () => undefined,
+      extraProviders: [kit.coreUrl],
+    });
+    await routing.catalog.refresh();
+    const next = session();
+    const turn = await next.chat.send("c", "again", unpinned);
+    await turn.settled;
+    expect(turn.run.getSnapshot().phase).toBe("done");
+    expect(wallet.sats).toBeLessThan(300);
+    next.dispose();
+  });
 
   it("pays the provider goesTo names when the cheapest takes neither of the wallet's mints", async () => {
     // routing as the root builds it, so a provider can be added to its cache
@@ -307,7 +283,7 @@ describe("chat with real money", () => {
       keys: credit.keys,
       purse: wallet.purse,
       sdk: payments,
-      spending: () => ({ mode: "apikeys" }),
+      payingNode: () => null,
       ...emptyDevice(),
     });
     const turn = await chat.chat.send("c", "[kit:usage=10,10] hello", {
@@ -369,10 +345,13 @@ describe("chat with real money", () => {
     chat.dispose();
   });
 
-  it("loses nothing when the provider fails before answering", async () => {
+  it.each([
+    ["before answering", "boom [kit:fail=500]"],
+    ["mid-stream", "[kit:cut=2] one two three four"],
+  ])("loses nothing when the provider fails %s", async (_, prompt) => {
     const { chat, wallet } = await account();
 
-    const turn = await chat.chat.send("c", "boom [kit:fail=500]", model());
+    const turn = await chat.chat.send("c", prompt, model());
     await turn.settled;
     await chat.refund();
 
@@ -406,8 +385,7 @@ describe("chat with real money", () => {
     chat.dispose();
   });
 
-  it("can be stopped from the moment of send with X-Cashu too, and the rest comes back", async () => {
-    spending = { mode: "xcashu" };
+  it("can be stopped from the moment of send, and the rest comes back", async () => {
     const { chat, wallet, credit } = await account();
 
     const sending = chat.chat.send("c", "go [kit:slow=3000]", model());
@@ -422,15 +400,9 @@ describe("chat with real money", () => {
     await turn.reply;
     expect(chat.chat.asking("c")).toBe(false);
     await turn.settled;
-    // core holds the token until its own call upstream ends, then gives it back
-    await vi.waitFor(
-      async () => {
-        await chat.refund();
-        expect(wallet.sats).toBeGreaterThanOrEqual(298);
-      },
-      { timeout: 20_000, interval: 1000 }
-    );
+    await chat.refund();
 
+    expect(wallet.sats).toBeGreaterThanOrEqual(298);
     expect(turn.run.getSnapshot().phase).toBe("stopped");
     expect(credit.keys.storage().getXcashuTokens()).toEqual({});
     await settledAndUnspent(wallet);
@@ -500,33 +472,13 @@ describe("chat with real money", () => {
     const { api_key: apiKey } = (await info.json()) as { api_key: string };
     // a fresh discovery cache, as on the first start after moving from main
     routing = createRouting({ node: () => kit.coreUrl, extraProviders: [] });
-    spending = { mode: "apikeys", node: { url: kit.coreUrl, apiKey } };
+    node = { url: kit.coreUrl, apiKey };
     const { chat, wallet } = await account();
 
     const turn = await chat.chat.send("c", "hello node", model());
     await turn.settled;
 
     expect(turn.run.getSnapshot()).toMatchObject({ phase: "done" });
-    expect(wallet.sats).toBe(300);
-    chat.dispose();
-  });
-
-  it("loses nothing when an X-Cashu stream is cut mid-way", async () => {
-    spending = { mode: "xcashu" };
-    const { chat, credit, wallet } = await account();
-
-    const turn = await chat.chat.send(
-      "c",
-      "[kit:cut=2] one two three four",
-      model()
-    );
-    await turn.settled;
-    const started = Date.now();
-    await chat.refund();
-
-    expect(Date.now() - started).toBeLessThan(15_000);
-    // core gives the whole token back with the cut reply: nothing waits on a claim
-    expect(credit.keys.storage().getXcashuTokens()).toEqual({});
     expect(wallet.sats).toBe(300);
     chat.dispose();
   });

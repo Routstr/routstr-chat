@@ -112,11 +112,14 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
     expect(pricedRequest(old, "next", false)).not.toBeNull();
   });
 
-  it("is what the SDK asks for the body it really sends, OpenAI's search tool included", async () => {
-    const openai = { ...model, id: "gpt-x", name: "OpenAI: GPT X" };
+  it.each([["text"], ["image"]])("matches the SDK's OpenAI request for %s output", async (output) => {
+    const openai = {
+      ...model, id: "gpt-x", name: "OpenAI: GPT X",
+      architecture: { output_modalities: [output] },
+    };
     const chat: Message[] = [
       { role: "user", content: "hello" },
-      { role: "system", content: "Generation stopped." },
+      { role: "system", content: "Keep replies short." },
       { role: "assistant", content: "Hi, how can I help?" },
     ];
     // the body fetchAIResponse builds and sends, caught at the transport

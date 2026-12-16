@@ -99,7 +99,7 @@ async function account(others: ApiKeyEntry[] = [], adopt: Adopt = noAdopt) {
     keys: credit.keys,
     purse,
     sdk: payments,
-    spending: () => ({ mode: "apikeys" }),
+    payingNode: () => null,
     oldCredit: emptyDevice().oldCredit,
     adopt,
     otherDevices: {
@@ -194,6 +194,36 @@ describe("the Refund button against this node's core", () => {
     ]);
     expect(received).toEqual([40]);
     expect(chat.held.get()).toBe(0);
+  });
+
+  it("replays a lost payout on leaving a chat even for a small, recently used key", async () => {
+    const { chat, storage, hold, received } = await account();
+    hold(await newKey(7));
+    storage.updateApiKeyBalance(kit.coreUrl, 7);
+    const request = globalThis.fetch;
+    let lost = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (...args) => {
+      const response = await request(...args);
+      if (!lost && response.ok && response.url.endsWith("/v1/wallet/refund")) {
+        lost = true;
+        await response.arrayBuffer();
+        throw new TypeError("Lost refund reply");
+      }
+      return response;
+    });
+
+    expect(await chat.refund()).toEqual([{ baseUrl: kit.coreUrl, success: false }]);
+    expect(lost).toBe(true);
+    expect(storage.getApiKey(kit.coreUrl)?.refundPendingAt).toBeDefined();
+    expect(received).toEqual([]);
+
+    chat.viewing("c");
+    chat.viewing(null);
+    await vi.waitFor(() => expect(received).toEqual([7]), { timeout: 5_000 });
+    await chat.refund();
+    expect(received).toEqual([7]);
+    expect(storage.getAllApiKeys()).toEqual([]);
+    chat.dispose();
   });
 
   it("keeps a key a reply elsewhere is still using, and refunds it after", async () => {

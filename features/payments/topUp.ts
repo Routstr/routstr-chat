@@ -18,13 +18,8 @@ export interface TopUp {
 
 /** What a send takes from the wallet when one message may cost `need` sats
  *  and this account's key at the provider holds `credit` sats it can spend
- *  (null: no key there yet). With X-Cashu each message carries its own token. */
-export function topUpFor(
-  need: number,
-  credit: number | null,
-  mode: "apikeys" | "xcashu" = "apikeys"
-): TopUp {
-  if (mode === "xcashu") return { now: Math.ceil(need), later: 0 };
+ *  (null when there is no key yet). */
+export function topUpFor(need: number, credit: number | null): TopUp {
   if (credit === null) {
     return {
       now: Math.max(Math.ceil(need * MARGIN), MIN_DEPOSIT),

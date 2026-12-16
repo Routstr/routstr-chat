@@ -41,6 +41,30 @@ describe("lockedAfter", () => {
     expect(held(keys)).toEqual([tokenOf(11), tokenOf(22)].sort());
   });
 
+  it.each(["receipt", "removal"])("preserves another tab's refund cleanup on late %s", async (change) => {
+    const { keys, reader } = await tab();
+    const token = tokenOf(17);
+    new CashuSpender(wallet, keys.storage()).cacheReceiveToken(token);
+    await keys.flush();
+    const late = lockedAfter(keys.storage(), () => true, keys, "direct");
+    const there = reader();
+    await there.ready();
+    new CashuSpender(wallet, there.storage()).cacheReceiveToken(token, {
+      mode: "xcashu", baseUrl: PROVIDER, token,
+    });
+    await there.flush();
+
+    const [original] = late.getCachedReceiveTokens();
+    late.setCachedReceiveTokens(
+      change === "receipt" ? [{ ...original, received: true }] : []
+    );
+    await late.flush!();
+    await there.reload();
+    const [saved] = there.storage().getCachedReceiveTokens();
+    if (change === "receipt") expect(saved.received).toBe(true);
+    expect(saved.cleanup?.map((c) => c.mode)).toEqual(["xcashu"]);
+  });
+
   it("leaves a provider's newer key alone when the SDK changes the old one late", async () => {
     const { keys, reader } = await tab();
     keys.storage().setApiKey(PROVIDER, "cashuBootstrap");

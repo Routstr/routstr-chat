@@ -3,13 +3,13 @@ import type { Pay } from "@/features/chat/ports";
 import { nodeModeWords, withNodeModeError } from "./nodeErrors";
 import { lockedAfter } from "./lateWrites";
 import { promptTokensOf, replyCap } from "./replyCap";
-import type { Keys, Purse, RedeemFailure, Sdk, Spending } from "./ports";
+import type { Keys, PayingNode, Purse, RedeemFailure, Sdk } from "./ports";
 
 interface PayDeps {
   keys: Keys;
   purse: Purse;
   sdk: Sdk;
-  spending(): Spending;
+  payingNode(): PayingNode | null;
   /** The account is still the one in use. */
   live(): boolean;
 }
@@ -137,12 +137,11 @@ const referencesOf = (messages: { role: string; content: unknown }[]) => {
 /** Pays for each request of one account through the Routstr SDK. */
 export function createPay(deps: PayDeps): Pay {
   return async ({ messages, model }, callbacks, signal) => {
-    const spending = deps.spending();
-    const { node } = spending;
+    const node = deps.payingNode();
     const source = node ? "node" : "direct";
     // A request that started in one mode must not route in the other: the
     // SDK's own discovery would turn an unreviewed node off for good
-    const sameSource = () => deps.spending().node?.url === node?.url;
+    const sameSource = () => deps.payingNode()?.url === node?.url;
     const release = await deps.keys.lock(signal);
     // The SDK may top a key up in the background after the answer: once the
     // lock is released that must not spend, or two payments would overlap
@@ -222,7 +221,6 @@ export function createPay(deps: PayDeps): Pay {
           // refetches and throws if that provider dropped the model.
           forcedProvider,
           torMode: deps.sdk.torMode(),
-          mode: !node && spending.mode === "xcashu" ? "xcashu" : "apikeys",
           walletAdapter: wallet,
           storageAdapter: storage,
           abortSignal: signal,

@@ -633,13 +633,17 @@ test("with nothing chosen, credit a provider holds counts toward the model the a
   await v2.useMint(page, kit.env.mintUrl);
   const chip = page.getByRole("main").getByRole("button", { name: /^Model: / });
   await expect(chip).toHaveAccessibleName(/^Model: Kit Echo\./);
-  await v2.send(page, `${TINY} first`);
+  const text = `${TINY} first`;
+  const deposit = await firstDeposit(kit, "kit-echo", text);
+  await v2.send(page, text);
   await v2.waitReplyText(page, "Echo: first");
   await v2.waitIdle(page);
 
-  // the wallet keeps less than any first deposit; the core's key makes up the rest
+  // The composer is ready before the payment finishes. Check the actual
+  // deposit before withdrawing all but one sat from the wallet.
   const keep = 1;
-  const left = await v2.balance(page);
+  const left = 300 - deposit;
+  await expect.poll(() => v2.balance(page)).toBe(left);
   expect(await kit.redeem(await v2.makeToken(page, left - keep))).toBe(left - keep);
   await expect.poll(() => v2.balance(page)).toBe(keep);
   await page.reload();

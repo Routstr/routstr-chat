@@ -36,7 +36,7 @@ async function sdkTakes(need: number, credit: number | null) {
   ) as unknown as {
     cashuSpender: { spend: (o: { amount: number }) => Promise<unknown> };
     balanceManager: {
-      topUp: (o: { amount: number }) => Promise<unknown>;
+      createProviderToken: (o: { amount: number }) => Promise<unknown>;
       getTokenBalance: () => Promise<unknown>;
     };
     _spendToken(o: object): Promise<Record<string, unknown>>;
@@ -54,8 +54,8 @@ async function sdkTakes(need: number, credit: number | null) {
     reserved: 0,
     unit: "msat",
   }));
-  // a refill that never answers: it holds the request only if it is awaited
-  client.balanceManager.topUp = vi.fn(({ amount }) => {
+  // Observe the deposit after the SDK rechecks the balance, before a wallet spends.
+  client.balanceManager.createProviderToken = vi.fn(({ amount }) => {
     toppedUp.push(amount);
     return new Promise(() => {});
   });
@@ -91,6 +91,7 @@ describe("topUpFor: what the SDK takes from the wallet for one message", () => {
     [10, 13.99],
     [10, 14],
     [10, 40],
+    [9.2, 40],
     [0.7, 0.1],
   ])("need %s with %s at the provider", async (need, credit) => {
     const sdk = await sdkTakes(need, credit);
@@ -98,9 +99,5 @@ describe("topUpFor: what the SDK takes from the wallet for one message", () => {
 
     expect(ours.now).toBe(sdk.first + (sdk.blocking ? sdk.refill : 0));
     expect(ours.later).toBe(sdk.blocking ? 0 : sdk.refill);
-  });
-
-  it("with X-Cashu each message carries a token of what it may cost", () => {
-    expect(topUpFor(9.2, 40, "xcashu")).toEqual({ now: 10, later: 0 });
   });
 });

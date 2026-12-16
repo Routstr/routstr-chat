@@ -34,9 +34,9 @@ describe("payable: what a send takes from the wallet where it goes, and whether 
     expect(payable(one(7), {}, false, need).covers(model(2), AT)).toBe(true);
   });
 
-  it("on X-Cashu (no key is spent) every message carries a token of its own need", () => {
-    expect(payable(one(20), null, false, need).covers(model(20), AT)).toBe(true);
-    expect(payable(one(19), null, false, need).covers(model(20), AT)).toBe(false);
+  it("still budgets an API key deposit while the provider credit is unavailable", () => {
+    expect(payable(one(20), null, false, need).takes(model(20), AT)).toBe(28);
+    expect(payable(one(20), null, false, need).covers(model(20), AT)).toBe(false);
   });
 
   it("lets a node pay for anything", () => {

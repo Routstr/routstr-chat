@@ -21,7 +21,7 @@ export interface AccountChatView {
     get(): number;
     /** What its key at each provider holds, by address with the closing
      *  slash, the same object until that changes; null when the next message
-     *  spends no key (X-Cashu, or a node pays). */
+     *  is paid by a remote node. */
     keys(): Readonly<Record<string, number>> | null;
     /** A refund, asked for or automatic, is bringing credit home. */
     returning(): boolean;
@@ -113,7 +113,6 @@ export function useKeyCredit(): Readonly<Record<string, number>> | null {
   const held = useAccountChat()?.held;
   return useSyncExternalStore(
     held?.subscribe ?? none,
-    // null stays null: X-Cashu spends no key
     () => (held ? held.keys() : NO_CREDIT),
     () => NO_CREDIT
   );

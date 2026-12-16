@@ -27,11 +27,12 @@ interface RefundDeps {
 
 // A refund pays whole sats only, so small credit waits for the next chat
 const KEEP_BELOW_MSATS = 10_000;
-// The SDK skips a key used this recently: a late top-up may still be landing
+// A recent key may still be getting a top-up. An outstanding refund is
+// already underway and its payout needs to be collected even on a new key.
 const RECENT_MS = 5 * 60 * 1000;
 
 const due = (key: ApiKeyEntry) =>
-  !key.lastUsed || Date.now() - key.lastUsed >= RECENT_MS;
+  key.refundPendingAt !== undefined || !key.lastUsed || Date.now() - key.lastUsed >= RECENT_MS;
 
 // A refund holds the payment lock, so every reply waits for it: a provider
 // that does not say what a key holds in this long keeps the key for the next
@@ -39,15 +40,26 @@ const due = (key: ApiKeyEntry) =>
 const ASK_MS = 8_000;
 
 /** What the provider says the key holds, or null when it does not answer in time. */
-async function askBalance(balances: BalanceManager, key: ApiKeyEntry) {
+async function askBalance(balances: BalanceManager, key: ApiKeyEntry, waitForRelease = false) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = Date.now() + ASK_MS;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ASK_MS);
+  });
+  const read = () => Promise.race([balances.getTokenBalance(key.key, key.baseUrl), timeout]);
   try {
-    return await Promise.race([
-      balances.getTokenBalance(key.key, key.baseUrl),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), ASK_MS);
-      }),
-    ]);
+    let balance = await read();
+    // Stop ends the stream before Core releases the reservation. For an
+    // explicit Return, wait briefly for it before asking for one payout.
+    // All reads share the same deadline and ordinary keys need just one.
+    if (waitForRelease) {
+      for (const delay of [250, 500, 1000, 2000]) {
+        if (!balance?.reserved || balance.balanceUnknown || Date.now() + delay >= deadline) break;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        balance = await read();
+      }
+    }
+    return balance;
   } finally {
     clearTimeout(timer);
   }
@@ -203,28 +215,33 @@ async function refundKeys(
   const results: RefundResult[] = [];
   // asking the provider about a key just used would only hold the lock longer
   for (const key of storage.getAllApiKeys().filter((k) => force || due(k))) {
-    const balance = await askBalance(balances, key);
-    if (!balance) {
-      results.push({ baseUrl: key.baseUrl, success: false });
-      continue;
-    }
-    // a key the provider forgot is done
-    if (balance.isInvalidApiKey) {
-      storage.removeApiKey(key.baseUrl);
-      results.push({ baseUrl: key.baseUrl, success: true });
-      continue;
-    }
-    if (!balance.balanceUnknown) {
-      // Show the real balance, also for credit left in place
-      storage.updateApiKeyBalance(
-        key.baseUrl,
-        balance.amount / 1000,
-        balance.reserved / 1000
-      );
-      // An empty key still goes to refundApiKey: it replays a payout the
-      // wallet failed to receive
-      if (!force && balance.amount > 0 && balance.amount < KEEP_BELOW_MSATS) {
+    // A lost reply can leave a key empty or unknown to the balance
+    // endpoint. Only the refund endpoint can replay the payout.
+    const pending = key.refundPendingAt !== undefined;
+    if (!pending) {
+      const balance = await askBalance(balances, key, force);
+      if (!balance) {
+        results.push({ baseUrl: key.baseUrl, success: false });
         continue;
+      }
+      // a key the provider forgot is done
+      if (balance.isInvalidApiKey) {
+        storage.removeApiKey(key.baseUrl);
+        results.push({ baseUrl: key.baseUrl, success: true });
+        continue;
+      }
+      if (!balance.balanceUnknown) {
+        // Show the real balance, also for credit left in place
+        storage.updateApiKeyBalance(
+          key.baseUrl,
+          balance.amount / 1000,
+          balance.reserved / 1000
+        );
+        // An empty key still goes to refundApiKey: it replays a payout the
+        // wallet failed to receive
+        if (!force && balance.amount > 0 && balance.amount < KEEP_BELOW_MSATS) {
+          continue;
+        }
       }
     }
     const { success } = await payingOut(key.baseUrl, () =>
@@ -232,7 +249,7 @@ async function refundKeys(
         mintUrl,
         baseUrl: key.baseUrl,
         apiKey: key.key,
-        forceRefund: force,
+        forceRefund: force || pending,
       })
     );
     // A payout the mint refused, or a refund that failed part way, may still

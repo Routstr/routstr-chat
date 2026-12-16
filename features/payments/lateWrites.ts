@@ -1,4 +1,4 @@
-import type { StorageAdapter } from "@routstr/sdk/wallet";
+import type { RecoveryCredential, StorageAdapter } from "@routstr/sdk/wallet";
 import type { Keys, PaySource } from "./ports";
 
 type HeldTokens = Parameters<StorageAdapter["setCachedReceiveTokens"]>[0];
@@ -88,21 +88,45 @@ function whileSameKey(
   };
 }
 
+function hasOwner(owners: RecoveryCredential[], owner: RecoveryCredential) {
+  return owners.some((c) =>
+    c.mode === owner.mode && c.baseUrl === owner.baseUrl && c.token === owner.token
+  );
+}
+
 /** The one write that takes a whole list, built from this tab's memory: only
  *  the change it makes is applied, to the list as it is by then. */
 function heldTokensChange(storage: StorageAdapter, next: HeldTokens) {
-  const before = storage.getCachedReceiveTokens().map((held) => held.token);
-  const removed = before.filter(
-    (token) => !next.some((t) => t.token === token)
-  );
-  const added = next.filter((held) => !before.includes(held.token));
+  const before = new Map(storage.getCachedReceiveTokens().map((t) => [t.token, t]));
+  const changes = new Map(next.map((t) => [t.token, t]));
   return () => {
-    const now = storage
-      .getCachedReceiveTokens()
-      .filter((held) => !removed.includes(held.token));
-    const fresh = added.filter(
-      (held) => !now.some((t) => t.token === held.token)
+    const now = new Map<string, HeldTokens[number]>(
+      storage.getCachedReceiveTokens().map((t) => [t.token, t])
     );
-    storage.setCachedReceiveTokens([...now, ...fresh]);
+    for (const [token, old] of before) {
+      if (changes.has(token)) continue;
+      // A late removal can't have finished work another tab just added.
+      const saved = now.get(token);
+      if (saved?.received && !old.received) continue;
+      if (saved?.cleanup?.some((c) => !hasOwner(old.cleanup ?? [], c))) continue;
+      now.delete(token);
+    }
+    for (const [token, entry] of changes) {
+      if (before.get(token) === entry) continue;
+      const saved = now.get(token);
+      if (!saved) {
+        // Another tab may have finished this recovery in the meantime.
+        if (!before.has(token)) now.set(token, entry);
+        continue;
+      }
+      // Receipt and cleanup records can arrive independently from two tabs.
+      // Neither change may erase the other or mark a received token unpaid.
+      const cleanup = [...(saved.cleanup ?? [])];
+      for (const owner of entry.cleanup ?? []) {
+        if (!hasOwner(cleanup, owner)) cleanup.push(owner);
+      }
+      now.set(token, { ...(entry.received ? entry : saved), cleanup });
+    }
+    storage.setCachedReceiveTokens([...now.values()]);
   };
 }

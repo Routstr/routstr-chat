@@ -274,9 +274,9 @@ export class CatalogService {
     picture?: { n: number; resolution?: string; quality?: string },
     references: unknown[] = []
   ): number {
-    // the body fetchAIResponse sends, with the search tool it adds for OpenAI's
-    // models, or a picture request's count, size, quality and your pictures,
-    // which carries no messages
+    // Match fetchAIResponse: OpenAI models with image output omit web search.
+    const search = model.name?.startsWith("OpenAI:") &&
+      !model.architecture?.output_modalities?.includes("image");
     const body = picture
       ? { model: model.id, ...picture, ...(references.length > 0 && { input_references: references }) }
       : {
@@ -284,7 +284,7 @@ export class CatalogService {
           messages,
           stream: true,
           ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
-          ...(model.name?.startsWith("OpenAI:") ? { tools: [{ type: "web_search" }] } : {}),
+          ...(search ? { tools: [{ type: "web_search" }] } : {}),
         };
     return this.deps.providerManager.getRequiredSatsForModel(
       model as unknown as Parameters<ProviderManager["getRequiredSatsForModel"]>[0],

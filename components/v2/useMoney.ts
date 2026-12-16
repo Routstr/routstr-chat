@@ -9,7 +9,7 @@ import type { Message } from "@/types/chat";
 import type { Model } from "@/types/models";
 import { getPendingCashuTokenAmount } from "@/utils/cashuUtils";
 import { useOpenChat } from "./openChat";
-import { mostReferences, paints, pictureOf } from "./picker/catalog";
+import { mostReferences, pictureOf } from "./picker/catalog";
 import { useListed } from "./useListed";
 import { normalizeModality } from "./picker/modality";
 import { useDraft, usePicture } from "./ui";
@@ -89,9 +89,8 @@ const slashed = (url: string) => (url.endsWith("/") ? url : `${url}/`);
  *  (topUpFor), and whether the wallet has it. `spendable` is what one payment
  *  to a provider can draw on: the SDK pays from a single mint the provider
  *  takes (with no provider given, the fullest mint). `need` is what one
- *  message may cost, by the SDK's own rule. On the API-key path a key's credit
- *  at the provider the send goes to pays first; `credit` is null when every
- *  message carries its own token (X-Cashu), and a node pays for all. */
+ *  message may cost. Credit at that provider pays first. A remote node
+ *  covers the whole payment from its own wallet. */
 export function payable(
   spendable: (where?: string | null) => number,
   credit: Readonly<Record<string, number>> | null,
@@ -102,7 +101,7 @@ export function payable(
   // null: no key at that provider yet
   const keyAt = (baseUrl: string | null | undefined) => (credit && baseUrl ? credit[slashed(baseUrl)] ?? null : null);
   const takesWith = (model: Model, key: number | null) =>
-    node ? 0 : topUpFor(need(model), key, credit || paints(model) ? "apikeys" : "xcashu").now;
+    node ? 0 : topUpFor(need(model), key).now;
   const takes = (model: Model, where: string | null | undefined) => takesWith(model, keyAt(where));
   /** Whether where the send goes changes the answer: the wallet alone is
    *  short, and the most any key holds would make it enough. */

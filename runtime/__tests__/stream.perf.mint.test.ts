@@ -109,7 +109,7 @@ describe("streaming cost", () => {
           redeem: async () => 0,
         },
         sdk: timed,
-        spending: () => ({ mode: "apikeys" }),
+        payingNode: () => null,
         ...emptyDevice(),
       });
 

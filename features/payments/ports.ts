@@ -6,6 +6,7 @@ import type {
   WalletAdapter,
 } from "@routstr/sdk/wallet";
 import type { RunCallbacks } from "@/features/chat/run";
+import type { RemoteNode } from "@/features/node/service";
 
 export type PaySource = "direct" | "node";
 
@@ -47,13 +48,8 @@ export interface Purse {
  *  before a reload. */
 export type RedeemFailure = "unreachable" | "spent" | "refused";
 
-/** Where a request is paid from. */
-export interface Spending {
-  /** Chat uses API keys. The SDK can also replay the old X-Cashu flow in tests. */
-  mode: "apikeys" | "xcashu";
-  /** A remote routstrd node that pays instead of the wallet. */
-  node?: { url: string; apiKey: string };
-}
+/** A connected routstrd node pays instead of the local wallet. */
+export type PayingNode = Pick<RemoteNode, "url" | "apiKey">;
 
 /** Main's credit from before payments were per account, shared by every
  *  account on this device (the keys service). */

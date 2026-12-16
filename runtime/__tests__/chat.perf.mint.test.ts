@@ -33,7 +33,6 @@ describe("pipeline cost", () => {
     await wallet.fund(500);
     const credit = fakeKeys();
     await credit.keys.ready();
-    let mode: "apikeys" | "xcashu" = "apikeys";
     const account = createAccountChat({
       owner: "alice",
       storage: memoryStorage(),
@@ -43,7 +42,7 @@ describe("pipeline cost", () => {
       keys: credit.keys,
       purse: wallet.purse,
       sdk: routing.payments,
-      spending: () => ({ mode }),
+      payingNode: () => null,
       ...emptyDevice(),
     });
     const model = { id: "kit-cheap", provider: kit.coreUrl };
@@ -104,31 +103,22 @@ describe("pipeline cost", () => {
       direct.push(first);
     }
 
-    // X-Cashu, which v2 offers only as a fallback: core sends the reply whole
-    mode = "xcashu";
     const slow = "[kit:chunk=100] [kit:text=one two three four five six]";
-    const xcashu = { first: [] as number[], done: [] as number[] };
-    const apikey = { first: [] as number[], done: [] as number[] };
-    for (const [paying, times] of [
-      ["xcashu", xcashu],
-      ["apikeys", apikey],
-    ] as const) {
-      mode = paying;
-      for (let i = 0; i < 3; i++) {
-        const t0 = performance.now();
-        const turn = await account.chat.send(`${paying}${i}`, slow, model);
-        let first = 0;
-        const unsubscribe = turn.run.subscribe(() => {
-          if (!first && turn.run.getSnapshot().text)
-            first = performance.now() - t0;
-        });
-        await turn.reply;
-        times.done.push(performance.now() - t0);
-        times.first.push(first);
-        unsubscribe();
-        await turn.settled;
-        expect(turn.run.getSnapshot().phase).toBe("done");
-      }
+    const times = { first: [] as number[], done: [] as number[] };
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      const turn = await account.chat.send(`slow${i}`, slow, model);
+      let first = 0;
+      const unsubscribe = turn.run.subscribe(() => {
+        if (!first && turn.run.getSnapshot().text)
+          first = performance.now() - t0;
+      });
+      await turn.reply;
+      times.done.push(performance.now() - t0);
+      times.first.push(first);
+      unsubscribe();
+      await turn.settled;
+      expect(turn.run.getSnapshot().phase).toBe("done");
     }
 
     const ms = (x: number) => `${x.toFixed(1)} ms`;
@@ -138,7 +128,7 @@ describe("pipeline cost", () => {
         `first token      ${ms(median(pipeline.first))}  (SDK alone ${ms(median(direct))})`,
         `answer saved     ${ms(median(pipeline.done))}`,
         `payment settled  ${ms(median(pipeline.settled))}`,
-        `a 0.6 s reply, first token: API key ${ms(median(apikey.first))}, X-Cashu ${ms(median(xcashu.first))} (answer done ${ms(median(apikey.done))} / ${ms(median(xcashu.done))})`,
+        `a 0.6 s reply, first token ${ms(median(times.first))}, answer done ${ms(median(times.done))}`,
       ].join("\n")
     );
     expect(Math.min(...pipeline.first)).toBeGreaterThan(0);

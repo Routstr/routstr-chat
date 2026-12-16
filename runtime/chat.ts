@@ -9,9 +9,9 @@ import type {
   Keys,
   OldCredit,
   OtherDevices,
+  PayingNode,
   Purse,
   Sdk,
-  Spending,
 } from "@/features/payments/ports";
 import { checkOtherDevices, refundCredit } from "@/features/payments/refund";
 import { createPay } from "@/features/payments/request";
@@ -30,7 +30,7 @@ interface AccountChatDeps {
   /** Built for this account only. */
   purse: Purse;
   sdk: Sdk;
-  spending(): Spending;
+  payingNode(): PayingNode | null;
   oldCredit: OldCredit;
   otherDevices: OtherDevices;
   /** A token a provider spent becomes this account's exported key. */
@@ -76,9 +76,7 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
   // what each provider's key holds, the same object until that changes
   let atEach: Readonly<Record<string, number>> = {};
   const keysHold = () => {
-    // X-Cashu pays every message from the wallet, a node pays for all of them
-    const { mode, node } = deps.spending();
-    if (node || mode === "xcashu") return null;
+    if (deps.payingNode()) return null;
     const next = keyCredit(deps.keys.storage("direct"));
     const same =
       Object.keys(next).length === Object.keys(atEach).length &&

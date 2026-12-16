@@ -68,7 +68,6 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
     const { client, baseUrl, mintUrl, selectedModel, pinnedProvider } = await resolveRequestContext({
       ...discovery,
       ...input,
-      mode: "apikeys",
       discoveryAdapter,
       usageTrackingDriver,
       sdkStore: store,

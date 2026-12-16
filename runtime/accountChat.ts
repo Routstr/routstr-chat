@@ -16,11 +16,7 @@ import type { Sdk } from "@/features/payments/ports";
 import { purseFor } from "./wallet";
 
 /* The account in use's chat: built next to its keys, put away when another
-   account takes over. */
-
-// New replies use a key even on browsers with the old spendMode preference.
-// refundCredit still collects outstanding X-Cashu tokens separately.
-const SPEND_MODE = "apikeys";
+   account takes over. Only a node paired with this account can pay for it. */
 
 type ActiveChat = AccountChat & Pick<AccountChatView, "files">;
 
@@ -75,10 +71,7 @@ function build(
       keys: keysFor(owner),
       purse: purseFor(owner),
       sdk,
-      spending: () => ({
-        mode: SPEND_MODE,
-        node: node.paysFor(owner) ?? undefined,
-      }),
+      payingNode: () => node.paysFor(owner),
       oldCredit: oldCredit(
         () => node.paysFor(owner)?.url,
         isMains(owner) ? mainStore() : createMemoryDriver()

@@ -58,9 +58,8 @@ function pricedContent(
   return parts.length ? parts : "";
 }
 
-/** The messages a send of `question` after `branch` would carry (the SDK
- *  sends no system note); `images` false for a model that reads text only
- *  (its pictures are left out). Null when a saved file's size is unknown. */
+/** Price every message in the branch as the SDK sends it, leaving pictures
+ *  out for text-only models. Null when a saved file's size is unknown. */
 export function pricedRequest(
   branch: Message[],
   question: Message["content"],
@@ -71,7 +70,6 @@ export function pricedRequest(
     ...branch,
     { role: "user", content: question },
   ]) {
-    if (role === "system") continue;
     const priced = pricedContent(content, images);
     if (priced === null) return null;
     messages.push({ role, content: priced });

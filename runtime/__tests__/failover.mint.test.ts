@@ -48,7 +48,7 @@ it("pays out both keys of a reply that failed over", async () => {
     keys: credit.keys,
     purse: wallet.purse,
     sdk: routing.payments,
-    spending: () => ({ mode: "apikeys" }),
+    payingNode: () => null,
     ...emptyDevice(),
   });
 
