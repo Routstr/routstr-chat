@@ -346,6 +346,9 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
   // held with providers: named, counted, one tap from coming home
   const [heldState, setHeldState] = useState<"idle" | "busy" | "done" | "part">("idle");
   const [heldBack, setHeldBack] = useState(0);
+  const [backup, setBackup] = useState<Promise<boolean> | null>(null);
+  const [backupDelayed, setBackupDelayed] = useState(false);
+  const returning = heldState === "busy" || (backup !== null && !backupDelayed);
   // the store can drop returned tokens a moment after the call resolves, so the count of
   // successful returns also says whether anything came back
   const [someBack, setSomeBack] = useState(false);
@@ -359,6 +362,10 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
       const r = await account.refund();
       const moved = Math.max(0, before - account.held.get());
       const back = r.some((x) => x.success);
+      if (moved > 0 || back) {
+        setBackupDelayed(false);
+        setBackup(account.publishWallet().catch(() => false));
+      }
       setHeldBack(moved);
       setSomeBack(back);
       setHeldState((moved > 0 || back) && r.every((x) => x.success) ? "done" : "part");
@@ -366,11 +373,29 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
       setHeldState("part");
     }
   };
+  // Give a quick backup time to finish before showing success. Another tab can
+  // hold the copy lock indefinitely. Stop waiting on screen, but let the same
+  // push finish and clear its warning. Only the latest push owns this notice.
   useEffect(() => {
-    if (heldState !== "done") return;
+    if (!backup) return;
+    let current = true;
+    const timer = window.setTimeout(() => setBackupDelayed(true), 5000);
+    void backup.then((published) => {
+      if (!current) return;
+      window.clearTimeout(timer);
+      setBackupDelayed(!published);
+      setBackup(null);
+    });
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [backup]);
+  useEffect(() => {
+    if (heldState !== "done" || returning) return;
     const t = window.setTimeout(() => setHeldState("idle"), 5000);
     return () => window.clearTimeout(t);
-  }, [heldState]);
+  }, [heldState, returning]);
   if (heldState === "part" && held <= 0) setHeldState("idle");
 
   // activity: one line per movement, by day; three spends in a row fold
@@ -690,7 +715,22 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
         </div>
       )}
 
-      {heldState === "done" ? (
+      {backupDelayed && (
+        <Note
+          kind="warn"
+          text={backup ? "Returned sats are on this device. Relay backup is still pending. Keep this device signed in." : (
+            <>
+              Returned sats are on this device. Relay backup was delayed. Keep this device signed in so it can retry.{" "}
+              <button type="button" className="wl-link" onClick={() => setBackupDelayed(false)}>Dismiss</button>
+            </>
+          )}
+        />
+      )}
+      {returning && held <= 0 ? (
+        <div className="wl-sec">
+          <span className="spin sm" role="status" aria-label="Returning" /> Saving wallet backup…
+        </div>
+      ) : !returning && heldState === "done" ? (
         <div className="wl-grow">
           <div>
             <div className="wl-sec">
@@ -708,7 +748,7 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
               <span>{fmt(held)} sats</span>
             </span>
             <span className="wl-row-r">
-              {heldState === "busy" ? (
+              {returning ? (
                 <span className="wl-link" data-busy="" aria-disabled="true">
                   <span className="spin sm" role="status" aria-label="Returning" />
                   Returning
@@ -720,7 +760,7 @@ function Home({ go, freeze, bloom }: { go: (v: View, o?: { reopen?: Reopen | nul
               )}
             </span>
             <span className="wl-row-s">
-              {heldState === "busy"
+              {returning
                 ? "On their way back to your wallet. Your balance stays the same."
                 : heldState === "part"
                   ? heldBack > 0

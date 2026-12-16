@@ -15,6 +15,8 @@ export interface AccountChatView {
   chat: ChatService;
   costs: ReplyCosts;
   refund(): Promise<RefundResult[]>;
+  /** Publish returned coins before the user leaves this device. */
+  publishWallet(): Promise<boolean>;
   /** Sats this account holds at providers, main's old shared credit too. */
   held: {
     subscribe(listener: () => void): () => void;

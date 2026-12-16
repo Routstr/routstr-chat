@@ -3,6 +3,7 @@
 // The live run read its balance while Return still showed "Returning" and closed the browser.
 import type { Browser, Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19, nip44 } from "nostr-tools";
+import { copyLock } from "../../features/wallet/replica";
 import { expect, test } from "./fixtures";
 import { v2 } from "./drivers/v2";
 import { seedAccounts, seedKitProvider } from "./seed";
@@ -119,6 +120,46 @@ test("a fresh device sees what an API-key reply and Return left", async ({
   expect(left).toBeGreaterThanOrEqual(299);
   expect(seen).toBe(left);
   await c.context.close();
+});
+
+test("Return finishes locally while another tab holds the backup lock, then the backup catches up", async ({
+  browser, page, kit, appUrl,
+}) => {
+  const { secret, nsec } = await funded(page, kit, appUrl);
+  const b = await device(browser, appUrl, nsec, kit.coreUrl);
+  try {
+    const used = await replyOn(b, kit, secret);
+    const blocker = await b.context.newPage();
+    await blocker.goto(appUrl + "/manifest.webmanifest");
+    // Closing just this tab releases the lock and lets the existing push finish.
+    await blocker.evaluate((name) => new Promise<void>((ready) => {
+      void navigator.locks.request(name, () => new Promise<void>(() => ready()));
+    }), copyLock(getPublicKey(secret)));
+
+    await b.page.locator(".sb-bal").click();
+    await b.page.getByRole("button", { name: RETURN }).click();
+    for (const key of used) await expect.poll(() => atCore(kit, key)).toBe(0);
+    const warning = b.page.getByText(/Returned sats are on this device/);
+    await expect(warning).toBeVisible({ timeout: 12_000 });
+    await expect(b.page.getByRole("status", { name: "Returning" })).toHaveCount(0);
+    await expect(b.page.getByRole("button", { name: RETURN })).toHaveCount(0);
+    await expect.poll(() => balanceSoon(b.page)).toBe(299);
+
+    await blocker.close();
+    await expect(warning).toHaveCount(0);
+  } finally {
+    await b.context.close();
+  }
+
+  const c = await device(browser, appUrl, nsec, kit.coreUrl);
+  try {
+    await expect.poll(() => balanceSoon(c.page), { timeout: 30_000 }).toBe(299);
+    // Check that the restored balance is spendable at the mint.
+    await v2.useMint(c.page, kit.env.mintUrl);
+    expect(await kit.redeem(await v2.makeToken(c.page, 299))).toBe(299);
+  } finally {
+    await c.context.close();
+  }
 });
 
 test("a fresh device returns what a closed one left at a provider", async ({
