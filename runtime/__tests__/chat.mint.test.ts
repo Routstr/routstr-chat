@@ -131,7 +131,40 @@ describe("chat with real money", () => {
     chat.dispose();
   });
 
-  it("pays each reply with X-Cashu when chosen and keeps the change", async () => {
+  it.each([
+    ["hello", 200],
+    ["[kit:cut=2] one two three four", 424],
+  ] as const)("recovers the change once after a legacy X-Cashu reply was lost (%s)", async (content, status) => {
+    const { chat, session, wallet, credit } = await account();
+    const storage = credit.keys.storage();
+    // Reproduce the old client handing off a token and missing the reply.
+    const token = await wallet.purse.send(kit.env.mintUrl, 150, async (out) => {
+      storage.addXcashuToken(kit.coreUrl, out);
+      await storage.flush?.();
+    });
+    const reply = await fetch(`${kit.coreUrl}v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Cashu": token },
+      body: JSON.stringify({ model: "kit-echo", messages: [{ role: "user", content }], stream: true }),
+    });
+    await reply.text();
+    expect(reply.status).toBe(status);
+    expect(reply.headers.has("x-cashu")).toBe(true);
+    const cost = Math.ceil(Number(reply.headers.get("x-routstr-cost-msats")) / 1000);
+    expect(wallet.sats).toBe(150);
+    chat.dispose();
+
+    const reopened = session();
+    await reopened.refund();
+    expect(wallet.sats).toBe(300 - cost);
+    expect(storage.getXcashuTokensForBaseUrl(kit.coreUrl)).toHaveLength(0);
+    await reopened.refund();
+    expect(wallet.sats).toBe(300 - cost);
+    await settledAndUnspent(wallet);
+    reopened.dispose();
+  });
+
+  it("keeps the change from a legacy X-Cashu reply", async () => {
     spending = { mode: "xcashu" };
     const { chat, wallet, credit } = await account();
 

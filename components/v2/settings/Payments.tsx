@@ -33,14 +33,6 @@ export default function Payments() {
     saveAutoRefillNWCSettings(next);
   };
   const conn = nwc.status === "connected";
-  // main's key, read as the root reads it: "x-cashu" pays each reply with a token, anything else through an API key
-  const [perRequest] = useState(() => {
-    try {
-      return window.localStorage.getItem("spendMode")?.replace(/"/g, "") === "x-cashu";
-    } catch {
-      return false;
-    }
-  });
 
   /* ── mints ─────────────────────────────────────────────────────────────── */
   const cashu = useMints();
@@ -150,19 +142,18 @@ export default function Payments() {
         <div className="st-block">
           <div className="st-payhead">
             <p className="st-rt">How replies are paid</p>
-            <p className="st-payv">{money.node ? "Your node" : perRequest ? "Per request" : "API key"}</p>
+            <p className="st-payv">{money.node ? "Your node" : "API key"}</p>
           </div>
           {!money.node && (
-            <div className="st-flow" data-mode={perRequest ? "x-cashu" : "api-key"} aria-hidden="true">
+            <div className="st-flow" aria-hidden="true">
               <span className="st-flow-end">You</span>
               <span className="st-lanes">
                 <span className="st-lane out" data-k="solid">
-                  <em>{perRequest ? "ecash for the reply" : "sats to a key"}</em>
+                  <em>sats to a key</em>
                   <i className="st-run" />
                 </span>
-                <span className="st-lane back" data-k={perRequest ? "solid" : "dash"}>
-                  <em>{perRequest ? "change back" : "change on Return"}</em>
-                  <i className="st-run" />
+                <span className="st-lane back" data-k="dash">
+                  <em>unused sats on Return</em>
                 </span>
               </span>
               <span className="st-flow-end">Provider</span>
@@ -171,9 +162,7 @@ export default function Payments() {
           <p className="st-seg-note">
             {money.node
               ? "Your routstrd node pays for replies from its own wallet. This wallet is not used."
-              : perRequest
-                ? "Each message carries its own ecash and the change comes back to your wallet."
-                : "Sats go to a key at the provider. What replies do not use waits there until you return it to the wallet."}
+              : "Chat creates a key for you and uses the balance at the provider for future replies. Tap Return in Wallet to get unused sats back. Refunds to whole-sat mints round down."}
           </p>
         </div>
       </Grp>

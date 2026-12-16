@@ -15,8 +15,8 @@ const newKey = () => nip19.nsecEncode(generateSecretKey());
 // each paid reply costs well under a sat: core charges at most one per reply
 const TINY = "[kit:usage=10,10]";
 
-/** Pays each reply with its own token (main's setting, which v2 reads) instead of an API key. */
-const payPerRequest = (context: BrowserContext) =>
+/** A browser that used to pay each reply with a separate token. */
+const legacyPaymentChoice = (context: BrowserContext) =>
   context.addInitScript(() =>
     localStorage.setItem("spendMode", JSON.stringify("x-cashu"))
   );
@@ -65,14 +65,14 @@ async function addsUp(
   return left;
 }
 
-for (const mode of ["API key", "per request"] as const)
-  test(`send, stop, try again and edit: the sats add up after Return and a reload (${mode})`, async ({
+for (const profile of ["fresh browser", "old per-request preference"] as const)
+  test(`send, stop, try again and edit: the sats add up after Return and a reload (${profile})`, async ({
     page,
     context,
     kit,
     appUrl,
   }) => {
-    if (mode === "per request") await payPerRequest(context);
+    if (profile === "old per-request preference") await legacyPaymentChoice(context);
     await seedAccounts(context, [newKey()]);
     await funded(page, kit, appUrl, 300);
 
@@ -106,14 +106,14 @@ for (const mode of ["API key", "per request"] as const)
     await addsUp(page, kit, 300, 4);
   });
 
-for (const mode of ["API key", "per request"] as const)
-  test(`a reload in the middle of a reply loses no sats (${mode})`, async ({
+for (const profile of ["fresh browser", "old per-request preference"] as const)
+  test(`a reload in the middle of a reply loses no sats (${profile})`, async ({
     page,
     context,
     kit,
     appUrl,
   }) => {
-    if (mode === "per request") await payPerRequest(context);
+    if (profile === "old per-request preference") await legacyPaymentChoice(context);
     await seedAccounts(context, [newKey()]);
     await funded(page, kit, appUrl, 300);
     const before = (await kit.upstream.requests()).length;
@@ -495,19 +495,6 @@ async function firstDeposit(kit: KitClient, id: string, text: string): Promise<n
   return topUpFor(need, null).now;
 }
 
-/** What one paid message to a kit model takes on X-Cashu, where each message carries its own
- *  token: the same price rule, with no key deposit on top. */
-async function xcashuToken(kit: KitClient, id: string, text: string): Promise<number> {
-  const { data } = (await (await fetch(`${kit.coreUrl}v1/models`)).json()) as { data: Model[] };
-  const messages = [{ role: "user", content: text }];
-  const need = new ProviderManager({} as never).getRequiredSatsForModel(data.find((m) => m.id === id) as never, messages, undefined, {
-    model: id,
-    messages,
-    stream: true,
-  });
-  return topUpFor(need, null, "xcashu").now;
-}
-
 /** Whether the picker marks the kit's model as needing more sats; closes it again. */
 async function cheapIsShort(page: Page): Promise<boolean> {
   await page.getByRole("button", { name: /^Model: Kit Cheap\./ }).click();
@@ -586,20 +573,26 @@ test("a wallet holding just the first deposit sends, and the deposit is all it t
   await expect.poll(() => v2.balance(page)).toBe(0);
 });
 
-// on X-Cashu each message carries a token of its own price: a wallet holding just that sends,
-// not asked for an API key's deposit
-test("on X-Cashu a wallet holding just one message's token sends", async ({ page, context, kit, appUrl }) => {
-  await payPerRequest(context);
-  const text = `${TINY} one token`;
-  const token = await xcashuToken(kit, "kit-echo", text);
+test("an old per-request preference still uses an API key and the same deposit estimate", async ({ page, context, kit, appUrl }) => {
+  await legacyPaymentChoice(context);
+  const text = `${TINY} one reply`;
+  const deposit = await firstDeposit(kit, "kit-echo", text);
   await seedAccounts(context, [newKey()]);
   await v2.open(page, appUrl);
   await seedKitProvider(page, kit.coreUrl, "kit-echo");
-  await v2.receive(page, await kit.mintToken(token));
+  await v2.receive(page, await kit.mintToken(deposit));
   await v2.useMint(page, kit.env.mintUrl);
 
+  // Check header presence only. Both credentials are bearer money.
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/chat/completions"));
   await v2.send(page, text);
-  await v2.waitReplyText(page, "Echo: one token");
+  await v2.waitReplyText(page, "Echo: one reply");
+  await v2.waitIdle(page);
+  const headers = (await sent).headers();
+  expect(Boolean(headers.authorization)).toBe(true);
+  expect(Boolean(headers["x-cashu"])).toBe(false);
+  await expect.poll(() => v2.balance(page)).toBe(0);
+  await addsUp(page, kit, deposit, 1);
 });
 
 // the SDK pays a provider from one mint it takes: sats at a mint the kit's core does not take
@@ -778,8 +771,7 @@ test("a kept token lands once its mint answers, without a reload", async ({
   await expect.poll(() => v2.balance(page).catch(() => 0), { timeout: 30_000 }).toBe(80);
 });
 
-// with no pay mode picked the app pays through an API key (its credit waits at the provider
-// until Return), and Settings → Payments names that mode, not per request
+// A fresh profile and a returning one must see the same payment method.
 test("Settings names the way replies are really paid", async ({
   page,
   context,
@@ -806,7 +798,9 @@ test("Settings names the way replies are really paid", async ({
     .getByRole("menu", { name: "Accounts" })
     .getByRole("menuitem", { name: "Settings" })
     .click();
+  await page.evaluate(() => localStorage.setItem("spendMode", "x-cashu"));
   await page.locator("#nav-wallet").click();
+  await expect(page.locator("#g-paying")).toContainText("API key");
   await expect(page.locator("#g-paying")).not.toContainText("Per request");
 });
 

@@ -49,7 +49,7 @@ export type RedeemFailure = "unreachable" | "spent" | "refused";
 
 /** Where a request is paid from. */
 export interface Spending {
-  /** The person's choice; API keys unless they picked X-Cashu. */
+  /** Chat uses API keys. The SDK can also replay the old X-Cashu flow in tests. */
   mode: "apikeys" | "xcashu";
   /** A remote routstrd node that pays instead of the wallet. */
   node?: { url: string; apiKey: string };

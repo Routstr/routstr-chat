@@ -53,7 +53,7 @@ async function reply(page: Page, text: string) {
   await expect(page.locator(v2.replies).last()).toContainText(/ok/i);
 }
 
-test("one account, real money: a reply by API key, one by X-Cashu, a top-up, a refund, a reload", async ({
+test("one account, real money: API-key replies, a top-up, a refund, a reload", async ({
   page,
   context,
 }) => {
@@ -71,23 +71,19 @@ test("one account, real money: a reply by API key, one by X-Cashu, a top-up, a r
     const start = await settled(page);
     log(`start: ${start} sats in the wallet, nothing held at providers`);
 
-    // 1. a short paid reply, API key (the default)
+    // 1. a short paid reply, API key
     await reply(page, "Reply with the single word: ok");
     const afterKey = await settled(page);
     log(`API key reply and return: ${start - afterKey} sats spent`);
     expect(start - afterKey).toBeLessThanOrEqual(5);
 
-    // 2. a short paid reply, X-Cashu (main's setting, which v2 reads)
-    await page.evaluate(() =>
-      localStorage.setItem("spendMode", JSON.stringify("x-cashu"))
-    );
+    // 2. a second API-key reply after a reload
     await page.reload();
     await v2.ready(page);
     await reply(page, "Reply with the single word: ok");
-    const afterXcashu = await settled(page);
-    log(`X-Cashu reply: ${afterKey - afterXcashu} sats spent`);
-    expect(afterKey - afterXcashu).toBeLessThanOrEqual(5);
-    await page.evaluate(() => localStorage.removeItem("spendMode"));
+    const afterReload = await settled(page);
+    log(`Second reply: ${afterKey - afterReload} sats spent`);
+    expect(afterKey - afterReload).toBeLessThanOrEqual(5);
 
     // 3. a top-up by Lightning, paid by a person (optional)
     let toppedUp = 0;
@@ -114,7 +110,7 @@ test("one account, real money: a reply by API key, one by X-Cashu, a top-up, a r
           timeout: 9 * 60_000,
           intervals: [3000],
         })
-        .toBe(afterXcashu + topUp);
+        .toBe(afterReload + topUp);
       toppedUp = topUp;
       log(`top-up landed: +${topUp}`);
       await page.keyboard.press("Escape");
@@ -124,9 +120,9 @@ test("one account, real money: a reply by API key, one by X-Cashu, a top-up, a r
     await reply(page, "Reply with the single word: ok");
     const afterRefund = await settled(page);
     log(
-      `API key reply and refund: ${afterXcashu + toppedUp - afterRefund} sats spent`
+      `API key reply and refund: ${afterReload + toppedUp - afterRefund} sats spent`
     );
-    expect(afterXcashu + toppedUp - afterRefund).toBeLessThanOrEqual(5);
+    expect(afterReload + toppedUp - afterRefund).toBeLessThanOrEqual(5);
 
     // 5. a reload shows the same balance
     await page.reload();

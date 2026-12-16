@@ -18,8 +18,9 @@ import { purseFor } from "./wallet";
 /* The account in use's chat: built next to its keys, put away when another
    account takes over. */
 
-// main's key; "x-cashu" pays each reply with a token, anything else with API keys
-const SPEND_MODE = "spendMode";
+// New replies use a key even on browsers with the old spendMode preference.
+// refundCredit still collects outstanding X-Cashu tokens separately.
+const SPEND_MODE = "apikeys";
 
 type ActiveChat = AccountChat & Pick<AccountChatView, "files">;
 
@@ -75,11 +76,7 @@ function build(
       purse: purseFor(owner),
       sdk,
       spending: () => ({
-        mode:
-          window.localStorage.getItem(SPEND_MODE)?.replace(/"/g, "") ===
-          "x-cashu"
-            ? "xcashu"
-            : "apikeys",
+        mode: SPEND_MODE,
         node: node.paysFor(owner) ?? undefined,
       }),
       oldCredit: oldCredit(
