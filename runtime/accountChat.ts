@@ -1,4 +1,4 @@
-import { createMemoryDriver } from "@routstr/sdk/storage";
+import { createMemoryDriver } from "@routstr/sdk";
 import { createAttachments, filesIn } from "@/features/chat/attachments";
 import { owned } from "@/features/session/owned";
 import type { OtherDevices } from "@/features/keys/backup";

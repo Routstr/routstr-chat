@@ -2,10 +2,10 @@ import {
   SDK_STORAGE_KEYS as KEY,
   createSdkStore,
   createStorageAdapterFromStore,
+  normalizeProviderUrl,
+  type StorageAdapter,
   type StorageDriver,
-} from "@routstr/sdk/storage";
-import { normalizeProviderUrl } from "@routstr/sdk";
-import type { StorageAdapter } from "@routstr/sdk/wallet";
+} from "@routstr/sdk";
 import { webLock } from "./service";
 
 // main's old store keeps models and providers beside the credit; a sweep

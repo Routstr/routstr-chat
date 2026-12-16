@@ -1,9 +1,10 @@
-import { CoreErrorType, parseCoreError } from "@routstr/sdk";
 import {
   BalanceManager,
+  CoreErrorType,
+  parseCoreError,
   type StorageAdapter,
   type WalletAdapter,
-} from "@routstr/sdk/wallet";
+} from "@routstr/sdk";
 import { owned } from "@/features/session/owned";
 import { savedInIndexedDB, type Saved } from "@/features/session/saved";
 import type { BackupPorts, Remote } from "./relayBackup";

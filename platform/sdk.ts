@@ -1,4 +1,13 @@
+// The SDK bundles its subpaths separately. Use one entry for runtime imports
+// so the browser only downloads one copy of the client and its dependencies.
 import {
+  createDiscoveryAdapterFromStore,
+  createIndexedDBDriver,
+  createIndexedDBUsageTrackingDriver,
+  createMemoryDriver,
+  createMemoryUsageTrackingDriver,
+  createSdkStore,
+  createStorageAdapterFromStore,
   fetchAIResponse,
   isTorContext,
   MintDiscovery,
@@ -7,18 +16,10 @@ import {
   parseCoreError,
   ProviderManager,
   resolveRequestContext,
+  RoutstrClient,
+  type StorageAdapter,
+  type WalletAdapter,
 } from "@routstr/sdk";
-import { RoutstrClient } from "@routstr/sdk/client";
-import {
-  createDiscoveryAdapterFromStore,
-  createStorageAdapterFromStore,
-  createIndexedDBDriver,
-  createIndexedDBUsageTrackingDriver,
-  createMemoryDriver,
-  createMemoryUsageTrackingDriver,
-  createSdkStore,
-} from "@routstr/sdk/storage";
-import type { StorageAdapter, WalletAdapter } from "@routstr/sdk/wallet";
 import type { Route } from "@/features/catalog/ports";
 import type { Sdk } from "@/features/payments/ports";
 

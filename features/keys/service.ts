@@ -2,10 +2,11 @@ import {
   createIndexedDBDriver,
   createSdkStore,
   createStorageAdapterFromStore,
+  type ApiKeyEntry,
   type SdkStore,
+  type StorageAdapter,
   type StorageDriver,
-} from "@routstr/sdk/storage";
-import type { ApiKeyEntry, StorageAdapter } from "@routstr/sdk/wallet";
+} from "@routstr/sdk";
 
 /* One account's credit at providers: API keys, X-Cashu tokens, child keys
    and refunds held for it. Same storage as main, so nothing moves on upgrade:
