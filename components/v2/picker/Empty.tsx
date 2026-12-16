@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCatalogService } from "@/features/catalog/view";
 import { Icon } from "../icons";
+import { useUi } from "../ui";
 import type { Filters } from "./helpers";
 import type { Scope } from "./catalog";
 
@@ -26,6 +27,7 @@ export default function Empty({
   onUseAll: () => void;
 }) {
   const catalog = useCatalogService();
+  const ui = useUi();
   const [asking, setAsking] = useState(false);
   const query = q.trim();
   const anyFilter = f.fits || f.priv || f.images || !!only;
@@ -57,9 +59,12 @@ export default function Empty({
       <div className="mp-empty">
         <Icon name="servers" size={22} />
         <p className="e-t">No providers to ask</p>
-        <p className="e-s">They are switched off, or their reviews could not be checked.</p>
+        <p className="e-s">Turn on a provider you trust to see its models.</p>
         <div className="e-row">
-          <button className="soft sm" type="button" onClick={onUseAll}>Use all providers</button>
+          {!!catalog?.getSnapshot().turnedOff.length && (
+            <button className="soft sm" type="button" onClick={onUseAll}>Restore approved</button>
+          )}
+          <button className="prime sm" type="button" onClick={() => ui.openSettings("models")}>Choose providers</button>
         </div>
       </div>
     );

@@ -133,6 +133,8 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
   return {
     ready,
     discoveryAdapter,
+    extraProviders,
+    reviewedOff: () => store.getState().disabledProviders,
     route,
     // a list written again with the same entries (each pass writes the reviews) changes nothing
     changes: (listener: () => void) =>

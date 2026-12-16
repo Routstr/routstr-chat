@@ -660,7 +660,8 @@ html[data-room="meridian"] .v2 {
   .st-sel option:checked { color: var(--ink); }
 }
 .st-provs { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: 8px; }
-.st-provs .st-it { cursor: pointer; }
+.st-provs .st-it { align-self: start; cursor: pointer; }
+.st-provs .st-say { grid-column: 1 / -1; padding: 8px 0; overflow-wrap: anywhere; cursor: auto; }
 .st-master .st-rn { margin-top: 2px; }
 
 /* API keys */
