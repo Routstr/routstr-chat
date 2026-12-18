@@ -22,6 +22,7 @@ export default function List({
   facts,
   isFavRow,
   isCurrent,
+  alsoOf,
   activeIdx,
   phone,
   q,
@@ -47,6 +48,8 @@ export default function List({
   facts: ReturnType<typeof useFacts>;
   isFavRow: (r: Row) => boolean;
   isCurrent: (r: Row) => boolean;
+  /** asked too, or undefined where this row cannot be */
+  alsoOf: (r: Row) => boolean | undefined;
   activeIdx: number;
   phone: boolean;
   q: string;
@@ -64,7 +67,7 @@ export default function List({
   return (
     <div
         onPointerDown={(e) => {
-          if (e.pointerType !== "touch" && (e.target as Element).closest(".r-star, .r-more")) e.preventDefault();
+          if (e.pointerType !== "touch" && (e.target as Element).closest(".r-star, .r-also, .r-more")) e.preventDefault();
         }}
         className="mp-list scroll" id="mp-list" role={total ? "listbox" : undefined} aria-label={total ? "Models" : undefined} tabIndex={-1} ref={listEl} onScroll={(e) => {
           const l = e.currentTarget;
@@ -101,6 +104,7 @@ export default function List({
                     sub={fx.sub}
                     short={fx.short}
                     fav={isFavRow(r)}
+                    also={alsoOf(r)}
                     current={isCurrent(r)}
                     active={n === activeIdx}
                     touch={phone}

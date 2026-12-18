@@ -55,6 +55,26 @@ describe("buildThread", () => {
     expect(slots[1].displayedIndex).toBe(1);
   });
 
+  it("goes on where the chat was last written: an older answer with replies under it shows", () => {
+    expect(
+      shown([
+        msg("u1", "user", ROOT_ID, 100),
+        msg("a1", "assistant", "u1", 101),
+        msg("a1b", "assistant", "u1", 102),
+        msg("u2", "user", "a1", 103),
+      ])
+    ).toEqual(["u1", "a1", "u2"]);
+    // a device whose clock runs behind wrote the answer: the line still goes on under it
+    expect(
+      shown([
+        msg("u1", "user", ROOT_ID, 100),
+        msg("a1", "assistant", "u1", 98),
+        msg("u2", "user", "a1", 500),
+        msg("u1b", "user", ROOT_ID, 200),
+      ])
+    ).toEqual(["u1", "a1", "u2"]);
+  });
+
   it("treats an edited first question as a version of the first one", () => {
     const slots = buildThread(
       [

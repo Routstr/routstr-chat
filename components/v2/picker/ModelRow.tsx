@@ -22,6 +22,7 @@ const ModelRow = memo(function ModelRow({
   sub,
   short,
   fav,
+  also,
   current,
   active,
   touch,
@@ -34,6 +35,8 @@ const ModelRow = memo(function ModelRow({
   sub: React.ReactNode[];
   short: boolean;
   fav: boolean;
+  /** asked too, beside the model in use; undefined where it cannot be */
+  also?: boolean;
   current: boolean;
   touch?: boolean;
   active: boolean;
@@ -48,6 +51,7 @@ const ModelRow = memo(function ModelRow({
       aria-selected={current}
       data-short={short ? "" : undefined}
       data-current={current ? "" : undefined}
+      data-also={also ? "" : undefined}
       data-active={active ? "" : undefined}
     >
       <span className="r-g">{renderCompanyIcon(makerOf(row.model), "co-ico")}</span>
@@ -77,6 +81,19 @@ const ModelRow = memo(function ModelRow({
         )}
       </span>
       {fav && <span className="sr">, favorite</span>}
+      {also && <span className="sr">, asked too</span>}
+      <button
+        className="r-also"
+        type="button"
+        tabIndex={-1}
+        data-on={also}
+        disabled={also === undefined}
+        aria-hidden={touch && also !== undefined ? undefined : "true"}
+        aria-label={touch ? (also ? `Stop asking ${name} too` : `Ask ${name} too`) : undefined}
+        title={also ? "Stop asking this one too" : "Ask this one too"}
+      >
+        <Icon name={also ? "check" : "plus"} size={16} />
+      </button>
       <button
         className="r-star"
         type="button"

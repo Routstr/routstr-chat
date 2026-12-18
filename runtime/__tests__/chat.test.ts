@@ -94,7 +94,7 @@ describe("createAccountChat", () => {
 
     expect(wallet.sent).toEqual([]);
     expect(wallet.received).toEqual([tokenOf(4)]);
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
   });
 
   it("stops spending for a reply still settling when the account is put away", async () => {
@@ -102,7 +102,7 @@ describe("createAccountChat", () => {
     const turn = await account.chat.send("c", "hello", model);
     await tick();
     calls[0].args[1].onMessageAppend({ role: "assistant", content: "hi" });
-    await turn.reply;
+    await turn.replies[0];
     const sdkPays = calls[0].args[0].walletAdapter!;
 
     account.dispose();
@@ -127,7 +127,7 @@ describe("createAccountChat", () => {
     calls[0].args[1].onMessageAppend({ role: "assistant", content: "hi" });
     calls[0].finish();
     await turn.settled;
-    await turn.reply;
+    await turn.replies[0];
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     expect(wallet.received).toEqual([tokenOf(120)]);
     account.dispose();

@@ -10,6 +10,7 @@ const LAST = "lastUsedModel";
 const MINE = "configured_models";
 const OLD_MINE = "favorite_models";
 const PINS = "model_provider_map";
+const ALSO = "also_ask_models";
 
 /** A model, and the provider (a base URL) you pinned it to, if any. */
 export interface Choice {
@@ -26,6 +27,8 @@ export interface PickState {
   configured: string[];
   /** The provider you last picked for a model. */
   pins: Record<string, string>;
+  /** Models each message is also asked, beside the one in use. */
+  also: Choice[];
 }
 
 type KeyValueStorage = Pick<Storage, "getItem" | "setItem">;
@@ -89,6 +92,7 @@ export class ModelPick {
       link: fromLink ? { id: fromLink } : null,
       configured,
       pins: this.read<Record<string, string>>(PINS, {}),
+      also: this.read<string[]>(ALSO, []).map(choiceOf),
     };
   }
 
@@ -102,6 +106,16 @@ export class ModelPick {
   choose = (choice: Choice): void => {
     this.write(LAST, keyOf(choice));
     this.set({ chosen: choice, link: null });
+    // the model in use is asked anyway
+    if (this.state.also.some((c) => c.id === choice.id)) this.alsoAsk({ id: choice.id });
+  };
+
+  /** Asks this model too, or no longer, beside `asked` (the ones asked now;
+   *  one the list no longer has is dropped). */
+  alsoAsk = (choice: Choice, asked = this.state.also): void => {
+    const also = asked.some((c) => c.id === choice.id) ? asked.filter((c) => c.id !== choice.id) : [...asked, choice];
+    this.write(ALSO, also.map(keyOf));
+    this.set({ also });
   };
 
   toggle = (key: string): void => {
@@ -171,5 +185,5 @@ export function useModelPick() {
   const pick = useContext(PickContext);
   if (!pick) throw new Error("useModelPick must be used inside UiProvider");
   const state = useSyncExternalStore(pick.subscribe, pick.getSnapshot, pick.getSnapshot);
-  return { ...state, choose: pick.choose, toggle: pick.toggle, setConfigured: pick.setConfigured, pin: pick.pin };
+  return { ...state, choose: pick.choose, toggle: pick.toggle, setConfigured: pick.setConfigured, pin: pick.pin, alsoAsk: pick.alsoAsk };
 }

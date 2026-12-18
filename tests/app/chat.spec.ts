@@ -30,6 +30,39 @@ test("pays for a reply through routstr-core and keeps the change", async ({
   expect(await kit.redeem(await v2.makeToken(page, 299))).toBe(299);
 });
 
+test("asks three models at once: their answers side by side, paid together, and the change kept", async ({ page, kit, appUrl }) => {
+  await kit.upstream.reset();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await v2.open(page, appUrl);
+  await seedKitProvider(page, kit.coreUrl, "kit-cheap");
+  await v2.fund(page, appUrl, await kit.mintToken(300));
+
+  await page.getByRole("main").getByRole("button", { name: /^Model: / }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a model" });
+  for (const name of [/Kit Vision/, /Kit Echo/]) {
+    const row = picker.getByRole("option", { name });
+    await row.hover();
+    await row.locator(".r-also").click();
+  }
+  await page.keyboard.press("Escape");
+  await v2.send(page, "[kit:usage=10,10] hello kit");
+
+  const columns = page.locator(".rd-together:not([data-live]) .rd-col");
+  await expect(columns).toHaveCount(3, { timeout: 30_000 });
+  for (const column of await columns.all()) await expect(column).toContainText("Echo: hello kit");
+  await expect(page.locator(".rd-col[data-lit] .rd-who-n")).toHaveText("kit cheap");
+  expect((await kit.upstream.requests()).map((r) => `${r.model} ${r.outcome}`).sort()).toEqual([
+    "kit-cheap ok",
+    "kit-echo ok",
+    "kit-vision ok",
+  ]);
+
+  await v2.returnCredit(page);
+  await expect.poll(() => v2.balance(page), { timeout: 20_000 }).toBe(299);
+  await v2.useMint(page, kit.env.mintUrl);
+  expect(await kit.redeem(await v2.makeToken(page, 299))).toBe(299);
+});
+
 // the page reloads (or the phone closes the tab) while a reply streams: the question is kept,
 // and it can be asked again
 test("a question whose reply was cut off by a reload can be asked again", async ({ page, kit, appUrl }) => {

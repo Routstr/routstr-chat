@@ -59,6 +59,10 @@ class LabHistory {
     this.selected.set(id, new Map(this.selected.get(id)).set(depth, key));
     this.listeners.forEach((listener) => listener());
   };
+  show = (id: string, key: string) => {
+    const depth = this.getThread(id)?.findIndex((slot) => slot.keys.includes(key)) ?? -1;
+    if (depth !== -1) this.selectVersion(id, depth, key);
+  };
   remove = async (id: string) => this.hooks.remove(id);
   rename = async (id: string, title: string) => this.hooks.rename(id, title);
   pin = async (id: string, pinned: boolean) => this.hooks.pin(id, pinned);

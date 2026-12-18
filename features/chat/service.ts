@@ -5,6 +5,7 @@ import type {
   ChatHistory,
   ChatModel,
   Pay,
+  PayRequest,
   StoredMessage,
 } from "./ports";
 import type { ReplyCosts } from "./costs";
@@ -32,13 +33,17 @@ const ASKING = "chat_asking:";
 const askingLock = (turn: string) => `routstr-chat-asking:${turn}`;
 
 export interface Turn {
-  run: RequestRun;
-  /** The answer on disk, or undefined when none arrived, the run failed or
+  /** One run for each model asked, in the order asked. */
+  runs: RequestRun[];
+  /** Each answer on disk, or undefined when none arrived, the run failed or
    *  it could not be saved. */
-  reply: Promise<StoredMessage | undefined>;
+  replies: Promise<StoredMessage | undefined>[];
   /** The payment finished: the account's payment lock is released. */
   settled: Promise<void>;
 }
+
+/** Most models one question is asked at once. */
+export const MOST_MODELS = 3;
 
 const mediaCount = (messages: (Message | ApiMessage)[]) =>
   messages.reduce(
@@ -56,7 +61,7 @@ const mediaCount = (messages: (Message | ApiMessage)[]) =>
  * answer is saved as soon as it ends, while the payment settles on its own.
  */
 export class ChatService {
-  private runs = new Map<string, RequestRun>();
+  private runs = new Map<string, readonly RequestRun[]>();
   /** Conversations with a turn between its first step and its saved answer. */
   private claims = new Map<string, AbortController>();
   /** Lets go of the lock each open turn holds. */
@@ -74,23 +79,24 @@ export class ChatService {
     return () => this.listeners.delete(listener);
   };
 
-  getRun = (conversationId: string): RequestRun | undefined =>
-    this.runs.get(conversationId);
+  /** The runs of this conversation's latest turn, one for each model asked. */
+  getRuns = (conversationId: string): readonly RequestRun[] =>
+    this.runs.get(conversationId) ?? NO_RUNS;
 
-  /** Calls `listener` when this conversation's run changes or a new run
-   *  replaces it. */
+  /** Calls `listener` when a run of this conversation changes or a new turn
+   *  replaces them. */
   watch(conversationId: string, listener: () => void): () => void {
-    let run = this.getRun(conversationId);
-    let unwatchRun = run?.subscribe(listener);
+    let runs = this.getRuns(conversationId);
+    let unwatch = runs.map((run) => run.subscribe(listener));
     const unsubscribe = this.subscribe(() => {
-      if (this.getRun(conversationId) === run) return;
-      unwatchRun?.();
-      run = this.getRun(conversationId);
-      unwatchRun = run?.subscribe(listener);
+      if (this.getRuns(conversationId) === runs) return;
+      unwatch.forEach((stop) => stop());
+      runs = this.getRuns(conversationId);
+      unwatch = runs.map((run) => run.subscribe(listener));
       listener();
     });
     return () => {
-      unwatchRun?.();
+      unwatch.forEach((stop) => stop());
       unsubscribe();
     };
   }
@@ -130,13 +136,15 @@ export class ChatService {
     return this.left.get(id)!;
   };
 
+  /** Asks each of `models` at once; their answers become versions of one
+   *  another, the question's replies. */
   send(
     conversationId: string,
     content: Message["content"],
-    model: ChatModel
+    ...models: ChatModel[]
   ): Promise<Turn> {
     const at = this.deps.history.branch(conversationId).length;
-    return this.ask(conversationId, at, content, model);
+    return this.ask(conversationId, at, content, models);
   }
 
   /** The edited question becomes a new version of the one at `depth`. */
@@ -144,9 +152,9 @@ export class ChatService {
     conversationId: string,
     depth: number,
     content: Message["content"],
-    model: ChatModel
+    ...models: ChatModel[]
   ): Promise<Turn> {
-    return this.ask(conversationId, depth, content, model);
+    return this.ask(conversationId, depth, content, models);
   }
 
   /** A new answer becomes a new version of the one at `depth`. */
@@ -160,7 +168,7 @@ export class ChatService {
     return this.answer(
       conversationId,
       claim,
-      model,
+      [model],
       branch.slice(0, depth),
       parentAt(branch, depth)
     );
@@ -169,7 +177,7 @@ export class ChatService {
   /** Stops the turn of this conversation, keeping what arrived. */
   stop(conversationId: string): void {
     this.claims.get(conversationId)?.abort();
-    this.runs.get(conversationId)?.stop();
+    this.getRuns(conversationId).forEach((run) => run.stop());
   }
 
   /** Stops every turn and resolves once each one has saved what arrived and
@@ -189,11 +197,14 @@ export class ChatService {
     conversationId: string,
     depth: number,
     content: Message["content"],
-    model: ChatModel
+    models: ChatModel[]
   ): Promise<Turn> {
+    if (!models.length || models.length > MOST_MODELS) {
+      throw new Error(`Ask one to ${MOST_MODELS} models at a time.`);
+    }
     // never kept: no answer can come from this model
-    if (model.images === false && hasImage(content)) {
-      throw new Error(TEXT_ONLY);
+    if (models.some((model) => model.images === false) && hasImage(content)) {
+      throw new Error(models.length > 1 ? TEXT_ONLY_ONE : TEXT_ONLY);
     }
     const claim = this.claim(conversationId);
     const branch = this.deps.history.branch(conversationId);
@@ -221,7 +232,7 @@ export class ChatService {
     return this.answer(
       conversationId,
       claim,
-      model,
+      models,
       [...branch.slice(0, depth), { ...question, content }],
       question._eventId
     );
@@ -230,54 +241,93 @@ export class ChatService {
   private answer(
     conversationId: string,
     claim: AbortController,
-    model: ChatModel,
+    models: ChatModel[],
     history: Message[],
     parentId: string
   ): Turn {
-    const run = new RequestRun(parentId);
-    if (claim.signal.aborted) run.stop();
-    this.runs.set(conversationId, run);
-    const settled = run.start(this.transport(history, model));
-    const reply = run.ended
-      .then(() => this.saveReply(conversationId, run, parentId, model, claim))
-      .finally(() => this.release(conversationId));
-    const turn = Promise.all([settled, reply]);
+    const runs = models.map((model) => new RequestRun(parentId, model.id));
+    if (claim.signal.aborted) runs.forEach((run) => run.stop());
+    this.runs.set(conversationId, runs);
+    const transports = this.transports(history, models, runs);
+    const settled = Promise.all(
+      runs.map((run, i) => run.start(transports[i]))
+    ).then(() => {});
+    // the conversation is held until every answer is saved; then it goes on
+    // from the first model asked, whichever answered last
+    const saved: (StoredMessage | undefined)[] = [];
+    let unsaved = runs.length;
+    const replies = runs.map((run, i) =>
+      run.ended
+        .then(() => this.saveReply(conversationId, run, parentId, models[i], claim))
+        .then((reply) => (saved[i] = reply))
+        .finally(() => {
+          if (--unsaved > 0) return;
+          if (runs.length > 1 && saved[0]) this.deps.history.show(conversationId, saved[0]._eventId);
+          this.release(conversationId);
+        })
+    );
+    const turn = Promise.all([settled, ...replies]);
     this.open.add(turn);
     turn.finally(() => {
       this.open.delete(turn);
       this.notify();
     });
     // the usage log has the real cost once the payment settled
-    void turn
-      .then(([, saved]) => {
-        const { requestId, sats } = run.getSnapshot();
-        if (saved && sats !== undefined) return this.deps.costs.set(saved._eventId, sats);
-        if (saved && requestId) {
-          return this.deps.costs.record(saved._eventId, requestId);
-        }
-      })
-      .catch((error) =>
-        console.warn("Could not record what a reply cost", error)
-      );
+    runs.forEach((run, i) => {
+      void Promise.all([settled, replies[i]])
+        .then(([, saved]) => {
+          const { requestId, sats } = run.getSnapshot();
+          if (saved && sats !== undefined) return this.deps.costs.set(saved._eventId, sats);
+          if (saved && requestId) {
+            return this.deps.costs.record(saved._eventId, requestId);
+          }
+        })
+        .catch((error) =>
+          console.warn("Could not record what a reply cost", error)
+        );
+    });
     this.notify();
-    return { run, reply, settled };
+    return { runs, replies, settled };
   }
 
-  private transport(history: Message[], model: ChatModel): Transport {
-    return async (callbacks, signal) => {
-      // a picture is made from the question alone: its words and its pictures
-      const asked = model.picture
-        ? history.slice(-1)
-        : [...instructed(this.deps.history.instructions()), ...history];
-      const sent =
-        model.images === false
-          ? withoutImages(asked, callbacks.onWarning)
-          : asked;
-      const messages = await this.deps.attachments.forRequest(sent, signal);
-      if (signal.aborted) return;
-      checkAttachments(sent, messages, callbacks.onWarning);
-      await this.deps.pay({ messages, model }, callbacks, signal);
-    };
+  /** Each model's request, paid together once every one is made: one hold of
+   *  the payment lock, so the answers come at once. A request that cannot be
+   *  made fails its own run; a run that ends first is left out. */
+  private transports(
+    history: Message[],
+    models: ChatModel[],
+    runs: RequestRun[]
+  ): Transport[] {
+    const made = runs.map((run) => {
+      let done!: (request: PayRequest | null) => void;
+      const request = new Promise<PayRequest | null>((resolve) => (done = resolve));
+      void run.ended.then(() => done(null));
+      return { request, done };
+    });
+    const paid = Promise.all(made.map((m) => m.request)).then((requests) => {
+      const asked = requests.filter((r): r is PayRequest => r !== null);
+      const each = asked.length ? this.deps.pay(asked) : [];
+      return requests.map((r) => (r ? each[asked.indexOf(r)] : undefined));
+    });
+    return models.map((model, i) => async (callbacks, signal) => {
+      try {
+        // a picture is made from the question alone: its words and its pictures
+        const asked = model.picture
+          ? history.slice(-1)
+          : [...instructed(this.deps.history.instructions()), ...history];
+        const sent =
+          model.images === false
+            ? withoutImages(asked, callbacks.onWarning)
+            : asked;
+        const messages = await this.deps.attachments.forRequest(sent, signal);
+        if (!signal.aborted) checkAttachments(sent, messages, callbacks.onWarning);
+        made[i].done(signal.aborted ? null : { messages, model, callbacks, signal });
+      } catch (error) {
+        made[i].done(null);
+        throw error;
+      }
+      await (await paid)[i];
+    });
   }
 
   private async saveReply(
@@ -368,8 +418,12 @@ function parentAt(branch: StoredMessage[], depth: number): string {
   return branch[depth]?._prevId ?? branch[depth - 1]?._eventId ?? ROOT_ID;
 }
 
+const NO_RUNS: readonly RequestRun[] = [];
+
 const TEXT_ONLY =
   "This model reads text only. Remove the image or pick a model that sees images.";
+const TEXT_ONLY_ONE =
+  "One of these models reads text only. Remove the image or ask models that see images.";
 const isImage = (part: { type: string }) => part.type === "image_url";
 const hasImage = (content: Message["content"]) =>
   Array.isArray(content) && content.some(isImage);

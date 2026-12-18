@@ -3,7 +3,8 @@ import { useCatalogModels, useCatalogService } from "@/features/catalog/view";
 import { useKeyCredit } from "@/features/chat/view";
 import { AcceptedMintsContext, usePurse } from "@/features/wallet/view";
 import type { Model } from "@/types/models";
-import { defaultModel, pickedModel, useModelPick, type Choice, type PickState } from "./pick";
+import { MOST_MODELS } from "@/features/chat/view";
+import { defaultModel, modelFor, pickedModel, useModelPick, type Choice, type PickState } from "./pick";
 import { answers as canChat, mostReferences, paints } from "./picker/catalog";
 import { normalizeModality } from "./picker/modality";
 import { payable, useMoney, usePayableFor, type Payable } from "./useMoney";
@@ -60,14 +61,26 @@ function useModelOf() {
     () => inUse(models, pick, () => autoPick(models, catalog, pay, routed)),
     [models, pick, catalog, pay, routed]
   );
+  // the models each message is also asked, as the list has them now; only beside a model that
+  // answers in words, and never the one in use again
+  const also = useMemo(() => {
+    if (!model || !canChat(model) || paints(model)) return [];
+    return pick.also
+      .flatMap((choice) => {
+        const m = modelFor(models, choice);
+        return m && m.id !== model.id && canChat(m) && !paints(m) ? [{ model: m, choice }] : [];
+      })
+      .slice(0, MOST_MODELS - 1);
+  }, [models, model, pick.also]);
   // The SDK's rule takes an await, so it is asked here for the models where its
   // answer matters (the one in use, and any a key's credit decides) and read
   // back at once; until it answers, a model reads its cheapest provider.
   const asked = useMemo(() => {
     const ids = new Set(models.filter((m) => pay.decides(m)).map((m) => m.id));
     if (model) ids.add(model.id);
+    also.forEach((a) => ids.add(a.model.id));
     return [...ids].filter((id) => !fresh || !(id in answers.at));
-  }, [models, pay, model, fresh, answers]);
+  }, [models, pay, model, also, fresh, answers]);
   useEffect(() => {
     if (!catalog || !asked.length) return;
     let live = true;
@@ -88,14 +101,23 @@ function useModelOf() {
   // every render of the composer
   const sent = useMemo(() => {
     if (!model || !catalog) return { provider: undefined, priced: model };
-    const routes = catalog.routes(model.id);
-    const provider = goesTo(model, pick.chosen, routes, routed[model.id]);
-    const listed = routes.find((r) => r.baseUrl === provider)?.model as unknown as Model | undefined;
-    return { provider, priced: listed ?? model };
+    return sending(catalog, model, pick.chosen, routed);
   }, [model, pick.chosen, catalog, models, routed]);
+  const others = useMemo(
+    () => (catalog ? also.map((a) => ({ ...a, ...sending(catalog, a.model, a.choice, routed) })) : []),
+    [also, catalog, models, routed]
+  );
   // where a send of the model in use goes is the SDK's answer, not a guess until it comes
   const settled = !!model && fresh && model.id in answers.at;
-  return { ...pick, models, loading, model, ...sent, routed, settled };
+  return { ...pick, models, loading, model, ...sent, others, routed, settled };
+}
+
+/** Where a message to `model` goes and the model as that provider prices it. */
+function sending(catalog: NonNullable<Catalog>, model: Model, chosen: Choice | null, routed: Routed) {
+  const routes = catalog.routes(model.id);
+  const provider = goesTo(model, chosen, routes, routed[model.id]);
+  const listed = routes.find((r) => r.baseUrl === provider)?.model as unknown as Model | undefined;
+  return { provider, priced: listed ?? model };
 }
 
 const ChatModelContext = createContext<ReturnType<typeof useModelOf> | null>(null);

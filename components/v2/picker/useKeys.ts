@@ -18,6 +18,7 @@ export function useKeys({
   flat,
   activeIdx,
   toggleStar,
+  toggleAlso,
   railOrder,
   scope,
   pickScope,
@@ -41,6 +42,7 @@ export function useKeys({
   flat: Row[];
   activeIdx: number;
   toggleStar: (r: Row) => void;
+  toggleAlso: (r: Row) => void;
   railOrder: string[];
   scope: Scope;
   pickScope: (id: Scope, el?: HTMLElement | null) => void;
@@ -83,6 +85,11 @@ export function useKeys({
     if (e.altKey && e.code === "KeyF") {
       e.preventDefault();
       if (flat[activeIdx]) toggleStar(flat[activeIdx]);
+      return;
+    }
+    if (e.altKey && e.code === "KeyA") {
+      e.preventDefault();
+      if (flat[activeIdx]) toggleAlso(flat[activeIdx]);
       return;
     }
     if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -133,6 +140,7 @@ export function useKeys({
     const r = flat[Number(row.dataset.i)];
     if (!r) return;
     if (t.closest(".r-star")) return toggleStar(r);
+    if (t.closest(".r-also")) return toggleAlso(r);
     if (t.closest(".r-more")) {
       setActive(Number(row.dataset.i), { scroll: false });
       return push("detail");

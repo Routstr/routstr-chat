@@ -21,6 +21,8 @@ export interface ChatHistory {
     message: Message & { _prevId: string },
     givenUp?: AbortSignal
   ): Promise<StoredMessage>;
+  /** Shows a message written here at its place, over the version shown there. */
+  show(conversationId: string, eventId: string): void;
 }
 
 /** Stored attachments, over the file store. */
@@ -115,10 +117,14 @@ export interface PictureChoice {
   quality?: string;
 }
 
-/** Pays for one request and delivers its answer through the callbacks;
- *  resolves once the payment is settled. */
-export type Pay = (
-  request: { messages: ApiMessage[]; model: ChatModel },
-  callbacks: RunCallbacks,
-  signal: AbortSignal
-) => Promise<void>;
+/** One model's request in a turn, answered through its own callbacks. */
+export interface PayRequest {
+  messages: ApiMessage[];
+  model: ChatModel;
+  callbacks: RunCallbacks;
+  signal: AbortSignal;
+}
+
+/** Pays for the requests of one turn together, so their answers come at
+ *  once; each promise resolves once the turn's payment is settled. */
+export type Pay = (requests: PayRequest[]) => Promise<void>[];

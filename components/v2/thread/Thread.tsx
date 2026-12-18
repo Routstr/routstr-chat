@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOpenChat } from "../openChat";
 import { useCatalogModels } from "@/features/catalog/view";
-import { useAccountChat, useAsking, useReplyCosts } from "@/features/chat/view";
+import { useAccountChat, useAsking, useReplyCosts, useRuns } from "@/features/chat/view";
 import { useHistory, useThread, type ThreadSlot } from "@/features/history/view";
 import { useTurnActions } from "../useActions";
 import { useAgain } from "../ui";
@@ -19,6 +19,7 @@ import type { Go } from "./atoms/helpers";
 import { Mine } from "./mine/Mine";
 import { Tips } from "./Tips";
 import Live from "./Live";
+import { columnsOf, Together, type Column } from "./Together";
 import Trouble, { DECLINED, isStopped } from "./Trouble";
 import { textOf } from "./content";
 
@@ -59,10 +60,12 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   }, [modelOf]);
 
   const liveHere = useAsking(activeConversationId);
+  // the latest turn's runs: one, or one for each model asked at once
+  const runs = useRuns(activeConversationId);
   // the stored answer and the streaming copy can overlap for a frame. Read, not
   // followed: the thread draws again when the stored one lands, and not per word
   const chat = useAccountChat()?.chat;
-  const streamingText = (liveHere && activeConversationId && chat?.getRun(activeConversationId)?.getSnapshot().text) || "";
+  const streamingText = (liveHere && activeConversationId && chat?.getRuns(activeConversationId)[0]?.getSnapshot().text) || "";
 
   // stable handlers, so memoised messages do not re-render on every token
   const slotsRef = useRef(slots);
@@ -87,7 +90,13 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   useLayoutEffect(() => {
     latest.current = actions.retry;
   });
-  const onRetry = useCallback((i: number) => latest.current(i), []);
+  const onRetry = useCallback((i: number, model?: string) => latest.current(i, model), []);
+  const onShow = useCallback(
+    (depth: number, key: string) => {
+      if (activeConversationId) history?.selectVersion(activeConversationId, depth, key);
+    },
+    [history, activeConversationId]
+  );
   // another model for an answer: the picker opens for it, and once the model it gives is in use
   // (so the retry below already sends to it) that answer is asked again
   const { ask, answerAgain, setAnswerAgain } = useAgain();
@@ -385,6 +394,11 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
 
   const hideStoredTail =
     liveHere && lastSlot?.displayed.role === "assistant" && streamingText && textOf(lastSlot.displayed.content) === streamingText;
+  // a question asked of several models: its answers stay in their columns until the last is in,
+  // and the columns stay when none of them gave an answer, each with why and another try
+  const together = runs.length > 1 && (liveHere || runs[0].parentId === lastSlot?.displayed._eventId);
+  const hideAsked = together && liveHere && lastSlot?.displayed.role === "assistant" && lastSlot.displayed._prevId === lastUser?.displayed._eventId;
+  const priced = (c: Column): Column => (c.shown && costs[c.shown._eventId] !== undefined ? { ...c, shown: { ...c.shown, satsSpent: costs[c.shown._eventId] } } : c);
 
   // messages already here when a chat opens arrive still; new ones rise in,
   // once: after its rise a turn is known, so a remount (another version) stays still
@@ -425,7 +439,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
           slots.map((slot, depth) => {
             const msg = messages[depth];
             const isLast = depth === slots.length - 1 && !liveHere;
-            if (hideStoredTail && depth === slots.length - 1) return null;
+            if ((hideStoredTail || hideAsked) && depth === slots.length - 1) return null;
             const v = { depth, vAt: slot.displayedIndex + 1, vOf: slot.keys.length };
             const key = slot.displayed._eventId;
             if (msg.role === "user")
@@ -433,6 +447,12 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
                 <Mine key={key} msg={msg} index={depth} {...v} isLast={isLast} busy={liveHere}
                   editing={editing === depth} fresh={!known.keys.has(key)}
                   onVersion={onVersion} onEdit={setEditing} />
+              );
+            const columns = columnsOf(slot, runs);
+            if (columns)
+              return (
+                <Together key={key} depth={depth} columns={columns.map(priced)} lit={key} live={false} isLast={isLast} busy={liveHere}
+                  prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onRetry={onRetry} onRetryWith={onRetryWith} />
               );
             if (DECLINED.test(textOf(msg.content)))
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
@@ -445,13 +465,29 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
         {!liveHere && notes.length > 0 && !stoppedAnswer && (
           <Trouble msgs={notes} index={slots.length} isLast label={modelName(selectedModel?.id)} model={fullName(selectedModel?.id)} onEdit={setEditing} />
         )}
-        {liveHere && (
+        {together ? (
+          <Together
+            key={userKey ?? "live"}
+            depth={slots.length}
+            columns={runs.map((run) => ({ model: run.model ?? "", keys: [], at: 0, run }))}
+            live={liveHere}
+            isLast
+            busy={liveHere}
+            prompt={lastUser ? textOf(lastUser.displayed.content) : ""}
+            nameOf={modelName}
+            fullOf={fullName}
+            paints={painted}
+            onShow={() => {}}
+            onRetry={onRetry}
+            onRetryWith={onRetryWith}
+          />
+        ) : liveHere && (
           <Live
             key={userKey ?? "live"}
-            conversationId={activeConversationId}
-            label={modelName(selectedModel?.id)}
+            run={runs[0]}
+            label={modelName(runs[0]?.model ?? selectedModel?.id)}
             prompt={lastUser ? textOf(lastUser.displayed.content) : ""}
-            makesImages={(selectedModel?.architecture?.output_modalities ?? []).includes("image")}
+            makesImages={(modelOf(runs[0]?.model ?? selectedModel?.id)?.architecture?.output_modalities ?? []).includes("image")}
             onFold={onFold}
           />
         )}

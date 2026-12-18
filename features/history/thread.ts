@@ -4,9 +4,11 @@ import { ROOT_ID, type Stored } from "./codec";
 /** A message on screen: `_prevId` is the parent it hangs off. */
 export type StoredMessage = Stored & { _prevId: string };
 
-/** One place in a thread: its versions (retries or edits) and the one shown. */
+/** One place in a thread: its versions (retries or edits, answers of
+ *  several models) and the one shown. */
 export interface ThreadSlot {
   keys: string[];
+  versions: StoredMessage[];
   displayed: StoredMessage;
   displayedIndex: number;
 }
@@ -26,7 +28,8 @@ export function byTime(messages: Stored[]): Stored[] {
 /**
  * The thread as shown: siblings at one depth are versions of each other, and
  * only the shown version's replies form the next depth. `selected` maps a
- * depth to the version picked there; otherwise the newest shows.
+ * depth to the version picked there; otherwise the one whose line was
+ * written to last shows, so a chat goes on where it was last written.
  *
  * System notes (errors and "Generation stopped." that main saved) are left
  * out, and what hung off one hangs off its parent instead.
@@ -69,19 +72,40 @@ export function buildThread(
     else children.set(resolved, [...(children.get(resolved) ?? []), m]);
   });
 
+  // when each message's line was last written to: itself or a reply under it
+  const lastWritten = new Map<string, number>();
+  const writtenAt = (m: Stored): number => {
+    let at = lastWritten.get(m._eventId);
+    if (at === undefined) {
+      at = Math.max(m._createdAt, ...(children.get(m._eventId) ?? []).map(writtenAt));
+      lastWritten.set(m._eventId, at);
+    }
+    return at;
+  };
+
   const slots: ThreadSlot[] = [];
   let siblings = roots;
   let parent = ROOT_ID;
   while (siblings.length > 0) {
     const keys = siblings.map((m) => m._eventId);
     const pick = keys.indexOf(selected.get(slots.length) ?? "");
-    const displayedIndex = pick === -1 ? siblings.length - 1 : pick;
-    const displayed = { ...siblings[displayedIndex], _prevId: parent };
-    slots.push({ keys, displayed, displayedIndex });
+    const displayedIndex = pick !== -1 ? pick : latestLine(siblings, writtenAt);
+    const versions = siblings.map((m) => ({ ...m, _prevId: parent }));
+    const displayed = versions[displayedIndex];
+    slots.push({ keys, versions, displayed, displayedIndex });
     parent = displayed._eventId;
     siblings = children.get(parent) ?? [];
   }
   return slots;
+}
+
+/** The sibling whose line was written to last; the newer on a tie. */
+function latestLine(siblings: Stored[], writtenAt: (m: Stored) => number): number {
+  let best = 0;
+  siblings.forEach((m, i) => {
+    if (writtenAt(m) >= writtenAt(siblings[best])) best = i;
+  });
+  return best;
 }
 
 /** The visible text of a message: its first part that is not hidden. */

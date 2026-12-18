@@ -43,7 +43,7 @@ async function exchange(question: string, answer: string) {
   const turn = await chat.send("c", question, model);
   await flush();
   provider.answer(answer);
-  await turn.reply;
+  await turn.replies[0];
   await turn.settled;
 }
 
@@ -67,8 +67,9 @@ describe("ChatService: saving before paying", () => {
       onDisk = true;
       return { ...message, _eventId: `${conversationId}:q` };
     });
-    provider.pay.mockImplementationOnce(async () => {
+    provider.pay.mockImplementationOnce(() => {
       onDiskWhenPaid = onDisk;
+      return [Promise.resolve()];
     });
 
     const turn = await chat.send("c", "hello", model);
@@ -95,8 +96,8 @@ describe("ChatService: saving before paying", () => {
     await turn.settled;
 
     expect(provider.pay).not.toHaveBeenCalled();
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
-    expect(await turn.reply).toBeUndefined();
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
+    expect(await turn.replies[0]).toBeUndefined();
   });
 });
 
@@ -143,8 +144,8 @@ describe("ChatService: a save that never finishes", () => {
       history.save.mockImplementationOnce(never);
       provider.answer("hi");
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(await turn.reply).toBeUndefined();
-      expect(turn.run.getSnapshot().warning).toMatch(/could not be saved: the signer did not answer/);
+      expect(await turn.replies[0]).toBeUndefined();
+      expect(turn.runs[0].getSnapshot().warning).toMatch(/could not be saved: the signer did not answer/);
       expect(chat.asking("c")).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -168,7 +169,7 @@ describe("ChatService: what the model is sent", () => {
     await flush();
     expect(contents(provider.last.messages)).toEqual(["Q1"]);
     provider.answer("A1b");
-    await retry.reply;
+    await retry.replies[0];
     expect(contents(history.branch("c"))).toEqual(["Q1", "A1b"]);
 
     await chat.send("c", "Q2", model);
@@ -183,7 +184,7 @@ describe("ChatService: what the model is sent", () => {
     const retry = await chat.retry("c", 1, model);
     await flush();
     provider.answer("A1b");
-    const saved = await retry.reply;
+    const saved = await retry.replies[0];
 
     expect(saved?._prevId).toBe(question._eventId);
     expect(old._prevId).toBe(question._eventId);
@@ -202,7 +203,7 @@ describe("ChatService: what the model is sent", () => {
 
     expect(history.saves[0].message._prevId).toBe(old._prevId);
     expect(contents(provider.last.messages)).toEqual(["Q1", "Q2b"]);
-    expect(turn.run.getSnapshot().phase).not.toBe("failed");
+    expect(turn.runs[0].getSnapshot().phase).not.toBe("failed");
   });
 
   it("sends an edited question without anything after it", async () => {
@@ -224,7 +225,7 @@ describe("ChatService: what the model is sent", () => {
       content: "Uncaught Error: provider down",
     });
     provider.last.settle();
-    await turn.reply;
+    await turn.replies[0];
 
     await chat.retry("c", 1, model);
     await flush();
@@ -247,12 +248,12 @@ describe("ChatService: what the model is sent", () => {
     const first = await chat.send("c", image, model);
     await flush();
     provider.answer("a cat");
-    await first.reply;
+    await first.replies[0];
     const retried = await chat.retry("c", 1, { id: "m", images: false });
-    await retried.reply;
+    await retried.replies[0];
 
     expect(provider.pay).toHaveBeenCalledTimes(1);
-    expect(retried.run.getSnapshot()).toMatchObject({
+    expect(retried.runs[0].getSnapshot()).toMatchObject({
       phase: "failed",
       error: expect.stringContaining("reads text only"),
     });
@@ -266,7 +267,7 @@ describe("ChatService: what the model is sent", () => {
     const first = await chat.send("c", image, model);
     await flush();
     provider.answer("a cat");
-    await first.reply;
+    await first.replies[0];
 
     const turn = await chat.send("c", "and now?", { id: "m", images: false });
     await flush();
@@ -274,7 +275,7 @@ describe("ChatService: what the model is sent", () => {
     expect(provider.last.messages[0].content).toEqual([
       { type: "text", text: "look" },
     ]);
-    expect(turn.run.getSnapshot().warning).toContain("left out");
+    expect(turn.runs[0].getSnapshot().warning).toContain("left out");
   });
 
   it("makes a picture from the question alone, never loading or warning of earlier pictures", async () => {
@@ -283,14 +284,14 @@ describe("ChatService: what the model is sent", () => {
     await flush();
     provider.last.callbacks.onMessageAppend({ role: "assistant", content: drawn });
     provider.last.settle();
-    await first.reply;
+    await first.replies[0];
 
     const painter = { id: "p", images: false, picture: { n: 1 } };
     const turn = await chat.send("c", "now in snow", painter);
     await flush();
 
     expect(contents(provider.last.messages)).toEqual(["now in snow"]);
-    expect(turn.run.getSnapshot().warning).toBeUndefined();
+    expect(turn.runs[0].getSnapshot().warning).toBeUndefined();
   });
 
   it("tells a chat model the person's instructions first, on a retry too, and a picture model never", async () => {
@@ -306,7 +307,7 @@ describe("ChatService: what the model is sent", () => {
       { role: "user", content: "Q1" },
     ]);
     provider.answer("A1b");
-    await retry.reply;
+    await retry.replies[0];
 
     await chat.send("c", "a ship", { id: "p", picture: { n: 1 } });
     await flush();
@@ -326,7 +327,7 @@ describe("ChatService: what the model is sent", () => {
     await flush();
 
     expect(provider.pay).toHaveBeenCalledTimes(1);
-    expect(turn.run.getSnapshot().warning).toContain("left out");
+    expect(turn.runs[0].getSnapshot().warning).toContain("left out");
   });
 
   it("saves a question without its inline files, and still sends them as attached", async () => {
@@ -369,8 +370,8 @@ describe("ChatService: what the model is sent", () => {
     await turn.settled;
 
     expect(provider.pay).not.toHaveBeenCalled();
-    expect(turn.run.getSnapshot()).toMatchObject({ phase: "stopped" });
-    expect(turn.run.getSnapshot().warning).toBeUndefined();
+    expect(turn.runs[0].getSnapshot()).toMatchObject({ phase: "stopped" });
+    expect(turn.runs[0].getSnapshot().warning).toBeUndefined();
   });
 
   it("pays nothing when the question's attachments cannot be loaded", async () => {
@@ -385,7 +386,7 @@ describe("ChatService: what the model is sent", () => {
     await turn.settled;
 
     expect(provider.pay).not.toHaveBeenCalled();
-    expect(turn.run.getSnapshot().error).toContain("could not be loaded");
+    expect(turn.runs[0].getSnapshot().error).toContain("could not be loaded");
   });
 });
 
@@ -424,7 +425,7 @@ describe("ChatService: what a reply keeps", () => {
     await flush();
     provider.last.callbacks.onThinkingUpdate("Weighing BDHKE.");
     provider.answer("Because.");
-    await turn.reply;
+    await turn.replies[0];
     // a fixed SDK hands its sources over in the text part
     turn = await chat.send("c", "source?", model);
     await flush();
@@ -433,7 +434,7 @@ describe("ChatService: what a reply keeps", () => {
       content: sourced,
     });
     provider.last.settle();
-    await turn.reply;
+    await turn.replies[0];
 
     const replies = history.saves.filter((s) => s.message.role === "assistant");
     expect(replies.map((s) => s.message.content)).toEqual([
@@ -471,10 +472,10 @@ describe("ChatService: files", () => {
       content: [{ type: "image_url", image_url: { url: IMAGE } }],
     });
     provider.last.settle();
-    await turn.reply;
+    await turn.replies[0];
 
     expect(JSON.stringify(history.saves)).not.toContain("data:");
-    expect(JSON.stringify(turn.run.getSnapshot())).not.toContain("data:");
+    expect(JSON.stringify(turn.runs[0].getSnapshot())).not.toContain("data:");
   });
 
   // a save that waits on a file server until Stop
@@ -495,7 +496,7 @@ describe("ChatService: files", () => {
 
     chat.stop("c");
 
-    expect(await turn.reply).toMatchObject({ content: "a cat" });
+    expect(await turn.replies[0]).toMatchObject({ content: "a cat" });
     expect(chat.asking("c")).toBe(false);
   });
 
@@ -506,7 +507,7 @@ describe("ChatService: files", () => {
 
     chat.stop("c");
     const turn = await asking;
-    await Promise.all([turn.reply, turn.settled]);
+    await Promise.all([turn.replies[0], turn.settled]);
 
     expect(history.saves).toHaveLength(1);
     expect(provider.pay).not.toHaveBeenCalled();
@@ -523,7 +524,7 @@ describe("ChatService: answer and payment are separate", () => {
       content: "A1",
     });
 
-    const saved = await turn.reply;
+    const saved = await turn.replies[0];
 
     expect(saved?.content).toBe("A1");
     expect(chat.busy()).toBe(true);
@@ -540,9 +541,9 @@ describe("ChatService: answer and payment are separate", () => {
     history.failing = new Error("signer refused");
     provider.answer("A1");
 
-    expect(await turn.reply).toBeUndefined();
+    expect(await turn.replies[0]).toBeUndefined();
     await turn.settled;
-    expect(turn.run.getSnapshot().warning).toContain("signer refused");
+    expect(turn.runs[0].getSnapshot().warning).toContain("signer refused");
     expect(chat.asking("c")).toBe(false);
   });
 
@@ -555,9 +556,9 @@ describe("ChatService: answer and payment are separate", () => {
     });
     provider.last.fail(new Error("disk full"));
 
-    expect((await turn.reply)?.content).toBe("A1");
+    expect((await turn.replies[0])?.content).toBe("A1");
     await turn.settled;
-    expect(turn.run.getSnapshot().warning).toContain("disk full");
+    expect(turn.runs[0].getSnapshot().warning).toContain("disk full");
   });
 
   it("keeps what arrived before Stop", async () => {
@@ -567,7 +568,7 @@ describe("ChatService: answer and payment are separate", () => {
 
     chat.stop("c");
 
-    expect((await turn.reply)?.content).toBe("half an");
+    expect((await turn.replies[0])?.content).toBe("half an");
     expect(provider.last.signal.aborted).toBe(true);
   });
 
@@ -581,9 +582,9 @@ describe("ChatService: answer and payment are separate", () => {
     });
     provider.last.settle();
 
-    expect(await turn.reply).toBeUndefined();
+    expect(await turn.replies[0]).toBeUndefined();
     expect(history.saves.map((s) => s.message.role)).toEqual(["user"]);
-    expect(turn.run.getSnapshot().error).toContain("Insufficient balance");
+    expect(turn.runs[0].getSnapshot().error).toContain("Insufficient balance");
   });
 });
 
@@ -595,7 +596,7 @@ describe("ChatService: what a reply cost", () => {
       role: "assistant",
       content: "A1",
     });
-    const saved = await turn.reply;
+    const saved = await turn.replies[0];
     expect(costs.record).not.toHaveBeenCalled();
 
     provider.last.callbacks.onRequestId?.("req-7");
@@ -624,6 +625,62 @@ describe("ChatService: what a reply cost", () => {
   });
 });
 
+describe("ChatService: several models at once", () => {
+  const other = { id: "o" };
+
+  it("pays every model in one call, files each answer as a version of the question, and goes on from the first", async () => {
+    history.told = "Be brief.";
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+
+    expect(provider.pay).toHaveBeenCalledTimes(1);
+    expect(provider.pay.mock.calls[0][0].map((r) => r.model.id)).toEqual(["m", "o"]);
+    expect(provider.calls.map((c) => c.messages[0])).toEqual([0, 1].map(() => ({ role: "system", content: "Be brief." })));
+    provider.calls[0].callbacks.onMessageAppend({ role: "assistant", content: "from m" });
+    provider.calls[0].settle();
+    await turn.replies[0];
+    // one answer is in, the other is still coming: the conversation stays held
+    expect(chat.asking("c")).toBe(true);
+    provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].settle();
+    const [mine, theirs] = await Promise.all(turn.replies);
+
+    expect(chat.asking("c")).toBe(false);
+    const question = history.saves[0];
+    expect(question.message.role).toBe("user");
+    expect([mine?._modelId, theirs?._modelId]).toEqual(["m", "o"]);
+    expect(mine?._prevId).toBe(theirs?._prevId);
+    expect(contents(provider.calls[0].messages)).toEqual(contents(provider.calls[1].messages));
+    expect(history.branch("c").at(-1)?._eventId).toBe(mine?._eventId);
+  });
+
+  it("keeps the other answers when one model fails", async () => {
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+    provider.calls[0].fail(new Error("Insufficient balance"));
+    provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].settle();
+    const [failed, answered] = await Promise.all(turn.replies);
+
+    expect(failed).toBeUndefined();
+    expect(turn.runs[0].getSnapshot().error).toContain("Insufficient balance");
+    expect(answered?.content).toBe("from o");
+  });
+
+  it("stops every model at Stop, keeping what arrived", async () => {
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+    provider.calls[0].callbacks.onStreamingUpdate("half");
+    await flush();
+    chat.stop("c");
+    provider.calls.forEach((call) => call.settle());
+    const replies = await Promise.all(turn.replies);
+
+    expect(provider.calls.every((call) => call.signal.aborted)).toBe(true);
+    expect(replies.map((r) => r?.content)).toEqual(["half", undefined]);
+  });
+});
+
 describe("ChatService: which chat is answering", () => {
   it("is the one asked last, until its answer is saved, then the one before", async () => {
     expect(chat.answering()).toBeNull();
@@ -633,12 +690,12 @@ describe("ChatService: which chat is answering", () => {
     expect(chat.answering()).toBe("b");
 
     provider.answer("done");
-    await second.reply;
+    await second.replies[0];
     expect(chat.answering()).toBe("a");
 
     provider.calls[0].callbacks.onMessageAppend({ role: "assistant", content: "x" });
     provider.calls[0].settle();
-    await first.reply;
+    await first.replies[0];
     expect(chat.answering()).toBeNull();
   });
 });
@@ -656,7 +713,7 @@ describe("ChatService: watching a conversation", () => {
     provider.last.callbacks.onStreamingUpdate("A");
     expect(listener).toHaveBeenCalled();
     provider.answer("A1");
-    await first.reply;
+    await first.replies[0];
 
     listener.mockClear();
     await chat.send("other", "Q", model);
@@ -699,8 +756,8 @@ describe("ChatService: account lifetime", () => {
     provider.calls.forEach((call) => call.settle());
     await stopped;
 
-    expect((await a.reply)?.content).toBe("partial a");
-    expect(await b.reply).toBeUndefined();
+    expect((await a.replies[0])?.content).toBe("partial a");
+    expect(await b.replies[0]).toBeUndefined();
     expect(chat.busy()).toBe(false);
   });
 

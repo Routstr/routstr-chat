@@ -40,11 +40,11 @@ test("another model for an answer: the picker opens for it and the model chosen 
   await expect(picker.getByPlaceholder("Try the answer again with…")).toBeVisible();
   await picker.getByRole("option", { name: /Kit Echo/ }).click();
 
-  // the same question goes again, to the model chosen, as a second version of the answer
+  // the same question goes again, to the model chosen: its answer stands beside the first, and the chat goes on from it
   await expect.poll(async () => (await kit.upstream.requests()).map((r) => r.model)).toEqual(["kit-cheap", "kit-echo"]);
   await v2.waitIdle(page);
-  await expect.poll(() => v2.lastVersion(page)).toEqual({ at: 2, of: 2 });
-  await expect(page.locator("article.rd-ai").last().locator(".rd-model")).toHaveText("kit echo");
+  await expect(page.locator(".rd-together .rd-col")).toHaveCount(2);
+  await expect(page.locator(".rd-col[data-lit] .rd-model")).toHaveText("kit echo");
 
   // opened from the composer, the picker only changes the model
   await page.getByRole("main").getByRole("button", { name: /^Model: / }).click();

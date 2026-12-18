@@ -220,7 +220,7 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp .sec + .sec { margin-top: 10px; }
 .mp .sec-t { font-family: var(--f-mono); font-size: 10px; font-weight: 400; letter-spacing: .11em; text-transform: uppercase; color: var(--ink-3); padding: 10px 16px 6px; }
 .mp .row {
-  position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 30px; align-items: center; gap: 12px;
+  position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 30px 30px; align-items: center; gap: 12px;
   height: 54px; padding: 6px 6px 6px 16px; border-radius: var(--r-sm); cursor: pointer; user-select: none;
   content-visibility: auto;
 }
@@ -242,19 +242,22 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp .row[data-short] .r-g { opacity: .42; }
 .mp .row[data-short] .r-n { color: var(--ink-2); }
 .mp .r-need { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--ink-3); }
-.mp .row[data-current]::before {
+.mp .row:is([data-current], [data-also])::before {
   content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 20px; margin-top: -10px; border-radius: 3px;
   background: var(--ink);
 }
+/* asked too: the same mark, a step back */
+.mp .row[data-also]::before { background: var(--ink-3); }
 .mp .row[data-current] .r-n { font-weight: 550; }
-.mp .r-star {
+.mp :is(.r-star, .r-also) {
   position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-xs); color: var(--ink-3);
   opacity: 0; transition: opacity var(--d-fast) var(--e-out), color var(--d-fast), transform var(--d-fast) var(--e-spring), background var(--d-fast);
 }
-.mp .row[data-active] .r-star, .mp .r-star[data-on="true"] { opacity: 1; }
-.mp .r-star[data-on="true"] { color: var(--ink-2); }
-.mp .r-star:hover { color: var(--ink); background: var(--fill-1); }
-.mp .r-star:active { transform: scale(.82); }
+.mp .row[data-active] :is(.r-star, .r-also), .mp :is(.r-star, .r-also)[data-on="true"] { opacity: 1; }
+.mp :is(.r-star, .r-also)[data-on="true"] { color: var(--ink-2); }
+.mp :is(.r-star, .r-also):hover { color: var(--ink); background: var(--fill-1); }
+.mp :is(.r-star, .r-also):active { transform: scale(.82); }
+.mp .r-also:disabled { visibility: hidden; }
 .mp .r-more { display: none; }
 .dt-star[data-pop] .v2-ico { animation: mpPop var(--d-mid) var(--e-spring); }
 
@@ -514,8 +517,8 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 .mp[data-lay="two"] .mp-head { padding-left: 20px; }
 .mp[data-lay="two"] .mp-list { padding-left: 10px; }
 .mp[data-lay="two"] .glide { left: 10px; }
-.mp[data-lay="two"] .row { grid-template-columns: 24px minmax(0, 1fr) auto 24px; gap: 8px; }
-.mp[data-lay="two"] .r-star { width: 24px; }
+.mp[data-lay="two"] .row { grid-template-columns: 24px minmax(0, 1fr) auto 24px 24px; gap: 8px; }
+.mp[data-lay="two"] :is(.r-star, .r-also) { width: 24px; }
 .mp[data-lay="two"] .mp-foot { margin-left: 12px; padding-left: 8px; }
 
 /* ══ the makers strip (one and two columns): every chip named ══════════ */
@@ -553,7 +556,7 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 .mp[data-lay="one"] .mp-hbal { display: inline-flex; margin-left: auto; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; padding-left: 8px; }
 .mp[data-lay="one"] .mp-list { padding: 0 10px calc(20px + env(safe-area-inset-bottom)); }
 .mp[data-lay="one"] .glide { display: none; }
-.mp[data-lay="one"] .row { grid-template-columns: 26px minmax(0, 1fr) auto 30px 40px; min-height: 60px; padding: 6px 0 6px 12px; gap: 10px; }
+.mp[data-lay="one"] .row { grid-template-columns: 26px minmax(0, 1fr) auto 30px 30px 40px; min-height: 60px; padding: 6px 0 6px 12px; gap: 10px; }
 .mp[data-lay="one"] .row:hover { background: var(--fill-1); }
 /* no glide in one column: the keyboard row carries its own fill */
 .mp[data-lay="one"]:not([data-sheet]) .row[data-active] { background: var(--fill-1); }
@@ -561,13 +564,13 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 .mp[data-sheet]:has(.mp-search input:focus) .row[data-active] { background: var(--fill-1); }
 .mp[data-sheet] .mp-list { scroll-padding-bottom: var(--sh-pad, 0px); }
 .mp[data-lay="one"] .row:active { background: var(--fill-2); }
-.mp[data-lay="one"] .row[data-current]::before { left: 3px; }
+.mp[data-lay="one"] .row:is([data-current], [data-also])::before { left: 3px; }
 .mp[data-lay="one"] .r-n { font-size: 15px; }
 .mp[data-lay="one"] .r-more { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-sm); color: var(--ink-3);
   transition: background var(--d-fast), color var(--d-fast); }
 .mp[data-lay="one"] .r-more:hover { background: var(--fill-2); color: var(--ink); }
-.mp[data-lay="one"] .row[data-active] .r-star:not([data-on="true"]) { opacity: 0; }
-.mp[data-lay="one"] .row:hover .r-star { opacity: 1; }
+.mp[data-lay="one"] .row[data-active] :is(.r-star, .r-also):not([data-on="true"]) { opacity: 0; }
+.mp[data-lay="one"] .row:hover :is(.r-star, .r-also) { opacity: 1; }
 
 .mp[data-lay="one"] .mp-detail {
   position: absolute; inset: 0; z-index: 5; margin: 0; border-radius: inherit;
@@ -627,12 +630,14 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
   .mp[data-lay="one"] .mp-head { padding: 2px 12px 2px 16px; min-height: 48px; }
   :is(.mp, .pic-menu) .mi { min-height: 48px; font-size: 15px; }
   .mp .mi.mono-i span { font-size: 13px; }
-  .mp[data-lay="one"] .row { grid-template-columns: 26px minmax(0, 1fr) auto 44px; min-height: 62px; padding: 6px 0 6px 14px; }
+  .mp[data-lay="one"] .row { grid-template-columns: 26px minmax(0, 1fr) auto 40px 44px; min-height: 62px; padding: 6px 0 6px 14px; }
   .mp[data-lay="one"] .row:hover { background: transparent; }
   .mp[data-lay="one"] .row:active { background: var(--fill-1); }
   .mp[data-lay="one"] .r-n { font-size: 15.5px; }
   .mp[data-lay="one"] .r-s { font-size: 12.5px; }
   .mp[data-lay="one"] .r-star { display: none; }
+  /* no hover to wake it: the + stays, quiet, until it is on */
+  .mp[data-lay="one"] .r-also { opacity: 1 !important; width: 40px; height: 44px; }
   .mp[data-lay="one"] .r-more { width: 44px; height: 44px; }
   .dt-copy::after { content: ""; position: absolute; inset: -8px -4px; }
   .dt-copy { font-size: 12.5px; }

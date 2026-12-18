@@ -51,8 +51,8 @@ it("leaves out a provider that failed a reply for a model, in the picker too", a
     await kit.upstream.queue({ fail: 500 });
     const turn = await chat.chat.send(id, "hi", { id: MODEL });
     await turn.settled;
-    await turn.reply;
-    expect(turn.run.getSnapshot().phase).toBe("done");
+    await turn.replies[0];
+    expect(turn.runs[0].getSnapshot().phase).toBe("done");
   };
 
   const first = ranked()[0];

@@ -4,6 +4,8 @@ import { useOpenChat } from "./openChat";
 import { useCatalogService } from "@/features/catalog/view";
 import { useHistory } from "@/features/history/view";
 import { editedOf, questionOf, useAccountChat, type AccountChatView, type ChatModel } from "@/features/chat/view";
+import type { Model } from "@/types/models";
+import type { Choice } from "./pick";
 import { chatModelOf, useChatModel } from "./useChatModel";
 import { pictureOf } from "./picker/catalog";
 import { useDraft, usePicture, useUi } from "./ui";
@@ -15,11 +17,11 @@ type Chat = AccountChatView["chat"];
 function useStart() {
   const account = useAccountChat();
   const catalog = useCatalogService();
-  const { model, chosen, priced } = useChatModel();
+  const { model, chosen, priced, others, models } = useChatModel();
   const { setFace, setPicker } = useUi();
   const [picture] = usePicture();
   return useCallback(
-    async (turn: (chat: Chat, model: ChatModel) => Promise<unknown>): Promise<boolean> => {
+    async (turn: (chat: Chat, ...models: ChatModel[]) => Promise<unknown>, only?: string): Promise<boolean> => {
       if (!account) {
         setFace("auth");
         return false;
@@ -29,17 +31,25 @@ function useStart() {
         setPicker(true);
         return false;
       }
+      // the reply cap fits the smallest room any node lists, wherever the send ends up
+      const asked = (m: Model, choice: Choice | null, listed: Model): ChatModel => ({
+        ...chatModelOf(m, choice, catalog?.routes(m.id) ?? [], listed),
+        room: catalog?.rooms()[m.id],
+        picture: pictureOf(listed, picture),
+      });
+      const all = [{ model, choice: chosen, priced: priced ?? model }, ...others];
+      // one model of a question asked of several: the one you tried again, as the list has it
+      const listed = only && models.find((m) => m.id === only);
+      const ask = !only ? all : [all.find((a) => a.model.id === only) ?? (listed ? { model: listed, choice: null, priced: listed } : all[0])];
       try {
-        // the reply cap fits the smallest room any node lists, wherever the send ends up
-        const room = catalog?.rooms()[model.id];
-        await turn(account.chat, { ...chatModelOf(model, chosen, catalog?.routes(model.id) ?? [], priced ?? model), room, picture: pictureOf(priced ?? model, picture) });
+        await turn(account.chat, ...ask.map((a) => asked(a.model, a.choice, a.priced)));
         return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : String(error));
         return false;
       }
     },
-    [account, model, chosen, priced, catalog, setFace, setPicker, picture]
+    [account, model, chosen, priced, others, models, catalog, setFace, setPicker, picture]
   );
 }
 
@@ -57,7 +67,7 @@ export function useSend() {
     if ((!text.trim() && !attachments.length) || sending.current) return;
     const id = activeConversationId ?? String(Date.now());
     sending.current = true;
-    const sent = await start((chat, m) => chat.send(id, questionOf(text, attachments), m)).finally(() => {
+    const sent = await start((chat, ...models) => chat.send(id, questionOf(text, attachments), ...models)).finally(() => {
       sending.current = false;
     });
     if (!sent) return;
@@ -73,9 +83,10 @@ export function useTurnActions() {
   const history = useHistory();
   const { id: activeConversationId } = useOpenChat();
 
+  // `model`: tried again with that one, as a column of a question asked of several is
   const retry = useCallback(
-    (index: number) => {
-      if (activeConversationId) void start((chat, m) => chat.retry(activeConversationId, index, m));
+    (index: number, model?: string) => {
+      if (activeConversationId) void start((chat, m) => chat.retry(activeConversationId, index, m), model);
     },
     [activeConversationId, start]
   );
@@ -85,7 +96,7 @@ export function useTurnActions() {
     async (index: number, text: string, close: () => void) => {
       const question = activeConversationId ? history?.branch(activeConversationId)[index] : undefined;
       if (!activeConversationId || !question) return;
-      const sent = await start((chat, m) => chat.edit(activeConversationId, index, editedOf(question.content, text), m));
+      const sent = await start((chat, ...models) => chat.edit(activeConversationId, index, editedOf(question.content, text), ...models));
       if (sent) close();
     },
     [activeConversationId, history, start]

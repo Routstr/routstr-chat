@@ -1,14 +1,16 @@
 import React, { useCallback } from "react";
-import type { useModelPick } from "../pick";
+import type { Choice, useModelPick } from "../pick";
 import { useAgain, useChipRef, type useUi } from "../ui";
 import { useOpenChat } from "../openChat";
 import { shortModelName } from "../format";
 import type { Catalog } from "./useCatalog";
 import { LEAVE_MS, NO_FILTERS, SHEET_LEAVE_MS, type Filters } from "./helpers";
 import { fmt, parseKey, type Row } from "./catalog";
+import { MOST_MODELS } from "@/features/chat/view";
 
 export function useChoose({
   pick,
+  asking,
   allOn,
   cat,
   ui,
@@ -31,6 +33,8 @@ export function useChoose({
   onList,
 }: {
   pick: ReturnType<typeof useModelPick>;
+  /** The models asked beside the one in use now. */
+  asking: Choice[];
   /** Turns back on every provider you turned off. */
   allOn: () => void;
   cat: Catalog;
@@ -116,6 +120,18 @@ export function useChoose({
     [pick, favKeys, favIds, isFavRow, say]
   );
 
+  // asked beside the model in use, up to MOST_MODELS in all
+  const toggleAlso = useCallback(
+    (r: Row) => {
+      const name = shortModelName(r.model.name, r.model.id);
+      const was = asking.some((c) => c.id === r.model.id);
+      if (!was && asking.length >= MOST_MODELS - 1) return say(`Up to ${MOST_MODELS} models at once`);
+      pick.alsoAsk(r.pin ? { id: r.model.id, provider: r.pin } : { id: r.model.id }, asking);
+      say(was ? `${name} no longer asked` : `${name} asked too`);
+    },
+    [pick, asking, say]
+  );
+
   const fund = useCallback(() => {
     onClose();
     ui.setFace("pay");
@@ -140,5 +156,5 @@ export function useChoose({
     },
     [onDetail, onList, phone]
   );
-  return { commit, choose, toggleStar, fund, clearAll, allOn, push };
+  return { commit, choose, toggleStar, toggleAlso, fund, clearAll, allOn, push };
 }

@@ -64,17 +64,17 @@ describe("pipeline cost", () => {
       const turn = await account.chat.send(`c${i}`, text, model);
       pipeline.saved.push(performance.now() - t0);
       let first = 0;
-      const unsubscribe = turn.run.subscribe(() => {
-        const s: RunSnapshot = turn.run.getSnapshot();
+      const unsubscribe = turn.runs[0].subscribe(() => {
+        const s: RunSnapshot = turn.runs[0].getSnapshot();
         if (!first && s.text) first = performance.now() - t0;
       });
-      await turn.reply;
+      await turn.replies[0];
       pipeline.done.push(performance.now() - t0);
       await turn.settled;
       pipeline.settled.push(performance.now() - t0);
       pipeline.first.push(first);
       unsubscribe();
-      expect(turn.run.getSnapshot().phase).toBe("done");
+      expect(turn.runs[0].getSnapshot().phase).toBe("done");
     }
 
     const direct: number[] = [];
@@ -109,16 +109,16 @@ describe("pipeline cost", () => {
       const t0 = performance.now();
       const turn = await account.chat.send(`slow${i}`, slow, model);
       let first = 0;
-      const unsubscribe = turn.run.subscribe(() => {
-        if (!first && turn.run.getSnapshot().text)
+      const unsubscribe = turn.runs[0].subscribe(() => {
+        if (!first && turn.runs[0].getSnapshot().text)
           first = performance.now() - t0;
       });
-      await turn.reply;
+      await turn.replies[0];
       times.done.push(performance.now() - t0);
       times.first.push(first);
       unsubscribe();
       await turn.settled;
-      expect(turn.run.getSnapshot().phase).toBe("done");
+      expect(turn.runs[0].getSnapshot().phase).toBe("done");
     }
 
     const ms = (x: number) => `${x.toFixed(1)} ms`;

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRun } from "@/features/chat/view";
+import { useRunOf, type RequestRun } from "@/features/chat/view";
 import { useRoom, type Phase } from "../room/RoomProvider";
 import { useUi } from "../ui";
 import Prose from "./Prose";
@@ -101,19 +101,19 @@ function Transcript({ text }: { text: string }) {
 }
 
 export default function Live({
-  conversationId,
+  run: request,
   label,
   prompt,
   makesImages,
   onFold,
 }: {
-  conversationId: string | null;
+  run: RequestRun | undefined;
   label: string;
   prompt: string;
   makesImages: boolean;
   onFold: (height: number, ms: number) => void;
 }) {
-  const run = useRun(conversationId);
+  const run = useRunOf(request);
   const room = useRoom();
   const ui = useUi();
   const raw = run?.text ?? "";

@@ -1,0 +1,64 @@
+/* ══ one question, several models: their answers side by side ═══════════
+   A column each, across the whole spread. Each column is a narrow page of
+   its own (a thread container): who answered sits on top and its sources
+   come at its end. The answer the chat goes on from is lit; the others step
+   back a little until you come to them. */
+
+.rd-together {
+  display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--s4) var(--s6);
+  align-items: start;
+}
+.rd-me + .rd-together { margin-top: var(--rd-pair-gap); }
+.rd-together + .rd-msg { margin-top: var(--rd-turn-gap); }
+
+.rd-col { position: relative; min-width: 0; container: thread / inline-size; transition: opacity var(--d-mid) var(--e-out); }
+.rd-together .rd-col > .rd-msg { grid-template-columns: minmax(0, 1fr); }
+.rd-together .rd-col .rd-msg > * { grid-column: 1; }
+.rd-together .rd-col .rd-who { grid-row: 1; padding: 0; text-align: left; margin-bottom: 8px; align-self: start; }
+.rd-together .rd-col .rd-who-n { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 9em; }
+.rd-together .rd-col .rd-when { display: none; }
+.rd-together .rd-col .rd-body { grid-row: 2; }
+
+/* lit: the chat goes on from here */
+.rd-together:not([data-live]):has([data-lit]) .rd-col:not([data-lit]) { opacity: .74; }
+.rd-together:not([data-live]) .rd-col:not([data-lit]):is(:hover, :focus-within) { opacity: 1; transition-duration: var(--d-fast); }
+.rd-together .rd-col[data-lit] .rd-who { color: var(--ink); }
+.rd-go {
+  position: var(--rd-go-at, absolute); top: -4px; right: 0; height: 26px; margin: 0 0 var(--s2) -8px; padding: 0 8px; border-radius: var(--r-xs);
+  font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .01em; color: var(--ink-3);
+  opacity: var(--rd-go-on, 0); transition: opacity var(--d-quick) var(--e-out), background var(--d-fast), color var(--d-fast);
+}
+.rd-col:is(:hover, :focus-within) .rd-go { opacity: 1; transition-duration: var(--d-fast); }
+@media (hover: hover) { .rd-go:hover { background: var(--fill-1); color: var(--ink); } }
+
+/* a model that gave no answer */
+.rd-failed-t { margin: 0; font-family: var(--f-ui); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+
+/* the names of the models: only where the columns do not fit */
+.rd-tabs { display: none; }
+.rd-tab {
+  height: 32px; padding: 0 12px; border-radius: 16px; white-space: nowrap;
+  font-family: var(--f-mono); font-size: 11.5px; letter-spacing: .01em; color: var(--ink-3);
+  transition: background var(--d-fast), color var(--d-fast);
+}
+.rd-tab[aria-pressed="true"] { background: var(--fill-1); color: var(--ink); }
+
+/* too narrow for them all: one at a time, under the models' names. A column
+   queries its own width, so the spread hands its parts what to do */
+.rd-together .rd-col .rd-who { display: var(--rd-one, block); }
+@container thread (max-width: 639.98px) {
+  .rd-together { grid-template-columns: minmax(0, 1fr); --rd-one: none; --rd-go-at: static; --rd-go-on: 1; }
+  .rd-tabs { display: flex; gap: 2px; margin: 0 0 var(--s2) -6px; overflow-x: auto; scrollbar-width: none; }
+  .rd-col:not([data-on]) { display: none; }
+  .rd-together:not([data-live]) .rd-col:not([data-lit]) { opacity: 1; }
+}
+@container thread (max-width: 859.98px) {
+  .rd-together[data-cols="3"] { grid-template-columns: minmax(0, 1fr); --rd-one: none; --rd-go-at: static; --rd-go-on: 1; }
+  .rd-together[data-cols="3"] .rd-tabs { display: flex; gap: 2px; margin: 0 0 var(--s2) -6px; overflow-x: auto; scrollbar-width: none; }
+  .rd-together[data-cols="3"] .rd-col:not([data-on]) { display: none; }
+  .rd-together[data-cols="3"]:not([data-live]) .rd-col:not([data-lit]) { opacity: 1; }
+}
+@media (max-width: 760px) {
+  .rd-tab { height: 40px; padding: 0 14px; border-radius: 20px; font-size: 12.5px; }
+  .rd-go { height: 36px; font-size: 12px; }
+}

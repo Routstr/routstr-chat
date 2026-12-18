@@ -38,7 +38,7 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
  *  the words so far, the text of any attached files and a reply of ordinary
  *  length. It holds still while you type (settling) and settles 600ms after
  *  the last key; a model or a file change re-rolls it at once. */
-function useEstimate(model: Model | null, draft: string, history: string, files: string, pictureRate?: number, picture?: PictureChoice, references = 0) {
+function useEstimate(model: Model | null, also: Model[], draft: string, history: string, files: string, pictureRate?: number, picture?: PictureChoice, references = 0) {
   const [value, setValue] = useState<number | null>(null);
   const [settling, setSettling] = useState(false);
   const lastDraft = useRef<string | null>(null);
@@ -54,12 +54,15 @@ function useEstimate(model: Model | null, draft: string, history: string, files:
     if (typed) setSettling(true);
     const t = window.setTimeout(() => {
       const drawn = model && picture && pictureOf(model, picture);
-      const v = drawn ? pictureSats(model, drawn) * drawn.n + referenceSats(model, references) : estimateSats(model, promptTokens(`${history} ${files}`, draft), pictureRate);
+      const tokens = promptTokens(`${history} ${files}`, draft);
+      const v = drawn
+        ? pictureSats(model, drawn) * drawn.n + referenceSats(model, references)
+        : also.reduce((sum, m) => sum + estimateSats(m, tokens), estimateSats(model, tokens, pictureRate));
       setValue(v > 0 ? v : null);
       setSettling(false);
     }, typed ? 600 : 0);
     return () => window.clearTimeout(t);
-  }, [model, draft, history, files, pictureRate, picture, references]);
+  }, [model, also, draft, history, files, pictureRate, picture, references]);
   return { value, settling };
 }
 
@@ -148,7 +151,8 @@ function Tile({ a, reading, onRemove, onTip }: { a: MessageAttachment; reading: 
 export default function Composer({ centred }: { centred: boolean }) {
   const { id: activeConversationId } = useOpenChat();
   const { text: inputMessage, setText: setInputMessage, attachments: uploadedAttachments, setAttachments: setUploadedAttachments } = useDraft();
-  const { model: selectedModel, priced, chosen, provider, settled, loading: isLoadingModels } = useChatModel();
+  const { model: selectedModel, priced, chosen, provider, others, settled, loading: isLoadingModels } = useChatModel();
+  const alsoPriced = useMemo(() => others.map((o) => o.priced), [others]);
   const catalog = useCatalogService();
   const chat = useAccountChat()?.chat;
   const isLoading = useAsking(activeConversationId);
@@ -163,7 +167,12 @@ export default function Composer({ centred }: { centred: boolean }) {
   const isWalletLoading = money.loading;
   // the same rule the picker shows: what can pay at the provider the message goes to
   const payable = usePayable();
-  const lowBalanceWarningForModel = !!priced && !payable.covers(priced, provider);
+  // every model asked is paid at once: each must fit, and so must all of them together
+  const lowBalanceWarningForModel =
+    !!priced &&
+    (!payable.covers(priced, provider) ||
+      others.some((o) => !payable.covers(o.priced, o.provider)) ||
+      (others.length > 0 && others.reduce((sum, o) => sum + payable.takes(o.priced, o.provider), payable.takes(priced, provider)) > payable.spendable()));
   const send = useSend();
   const field = useRef<HTMLTextAreaElement>(null);
   const island = useRef<HTMLDivElement>(null);
@@ -224,7 +233,7 @@ export default function Composer({ centred }: { centred: boolean }) {
   const fileText = useMemo(() => uploadedAttachments.map((a) => a.textContent ?? "").join(" "), [uploadedAttachments]);
   // priced as the provider the send goes to prices it, the number the picker shows
   const { pictureRates } = useListed();
-  const estimate = useEstimate(priced, inputMessage, history, fileText, priced ? pictureRates[priced.id] : undefined, picture, pictures);
+  const estimate = useEstimate(priced, alsoPriced, inputMessage, history, fileText, priced ? pictureRates[priced.id] : undefined, picture, pictures);
 
   const face = ui.face;
   // the back of the card stays drawn while it turns away
@@ -655,7 +664,7 @@ export default function Composer({ centred }: { centred: boolean }) {
                 aria-haspopup={modelState === "loading" ? undefined : "dialog"}
                 aria-expanded={modelState === "loading" ? undefined : ui.picker}
                 aria-disabled={modelState === "loading" || undefined}
-                aria-label={selectedModel ? `Model: ${name}. Change model` : name}
+                aria-label={selectedModel ? `${others.length ? `Models: ${[name, ...others.map((o) => shortModelName(o.model.name, o.model.id))].join(", ")}` : `Model: ${name}`}. Change model` : name}
                 data-ping={refused ? "" : undefined}
                 onClick={() => modelState !== "loading" && ui.setPicker(!ui.picker)}
               >
@@ -668,7 +677,10 @@ export default function Composer({ centred }: { centred: boolean }) {
                     <span className="ring-ico" aria-hidden="true" />
                   )}
                 </span>
-                <span className="model-n" key={`n-${selectedModel?.id}`} data-in={arrive ? "" : undefined}>{name}</span>
+                <span className="model-n" key={`n-${selectedModel?.id}`} data-in={arrive ? "" : undefined}>
+                  {name}
+                  {others.length > 0 && <span className="model-plus"> +{others.length}</span>}
+                </span>
                 <Icon name="down" className="chev" />
               </button>
               {routeTip && <span className="tip tip-chip">{routeTip}</span>}

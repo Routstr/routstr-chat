@@ -133,8 +133,8 @@ describe("streaming cost", () => {
         provider: kit.coreUrl,
       });
       let notified = 0;
-      turn.run.subscribe(() => notified++);
-      const reply = await turn.reply;
+      turn.runs[0].subscribe(() => notified++);
+      const reply = await turn.replies[0];
       const ms = performance.now() - t0;
       const used = process.cpuUsage(cpu);
       clearInterval(ticker);

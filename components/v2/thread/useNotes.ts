@@ -35,7 +35,9 @@ export function notesOf(runs: RunSnapshot[]): Message[] {
 export function useNotes(conversationId: string | null, questionId: string | undefined, lastId: string | undefined): Message[] {
   const chat = useAccountChat()?.chat;
   const snapshot = useRun(conversationId);
-  const run = conversationId ? chat?.getRun(conversationId) : undefined;
+  // a turn that asked several models says each one's trouble in its own column
+  const turn = conversationId ? chat?.getRuns(conversationId) : undefined;
+  const run = turn?.length === 1 ? turn[0] : undefined;
   const key = `${conversationId} ${questionId}`;
   const [seen, setSeen] = useState({ key, runs: NONE });
   let runs = seen.key === key ? seen.runs : NONE;

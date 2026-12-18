@@ -71,6 +71,11 @@ export class FakeHistory implements ChatHistory {
     }
   );
 
+  show = (_conversationId: string, eventId: string): void => {
+    const message = this.stored.find((m) => m._eventId === eventId);
+    if (message) this.shown.set(message._prevId, eventId);
+  };
+
   private conversationOf(message: StoredMessage) {
     return message._eventId.split(":")[0];
   }
@@ -92,11 +97,13 @@ export function manualPay() {
     settle(): void;
     fail(error: Error): void;
   }> = [];
-  const pay = vi.fn<Pay>(
-    ({ messages }, callbacks, signal) =>
-      new Promise<void>((settle, fail) =>
-        calls.push({ messages, callbacks, signal, settle, fail })
-      )
+  const pay = vi.fn<Pay>((requests) =>
+    requests.map(
+      ({ messages, callbacks, signal }) =>
+        new Promise<void>((settle, fail) =>
+          calls.push({ messages, callbacks, signal, settle, fail })
+        )
+    )
   );
   return {
     pay,

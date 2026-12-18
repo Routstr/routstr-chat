@@ -159,6 +159,10 @@ export class HistoryService {
     this.store.selectVersion(conversationId, depth, key);
   }
 
+  show(conversationId: string, eventId: string): void {
+    this.store.show(conversationId, eventId);
+  }
+
   /** The oldest keyring's keys: every device of the account writes with the same one. */
   writingKeys(): PnsKeys | undefined {
     let oldest: Keyring | undefined;

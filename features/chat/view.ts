@@ -7,8 +7,9 @@ import {
 import type { RefundResult } from "@/features/payments/refund";
 import type { ReplyCosts } from "./costs";
 import { DEFAULT_FILE_SERVERS, type Files, type FileSync } from "./ports";
-import type { RunSnapshot } from "./run";
+import type { RequestRun, RunSnapshot } from "./run";
 import type { ChatService } from "./service";
+export { MOST_MODELS } from "./service";
 
 /** The signed-in account's chat, as the composition root provides it. */
 export interface AccountChatView {
@@ -39,7 +40,8 @@ export const useAccountChat = (): AccountChatView | null =>
 
 const none = () => () => {};
 
-/** The latest run of a conversation, re-rendering at most once per frame. */
+/** The first run of a conversation's latest turn, re-rendering at most once
+ *  per frame. */
 export function useRun(conversationId: string | null): RunSnapshot | undefined {
   const chat = useAccountChat()?.chat;
   const subscribe = useCallback(
@@ -50,7 +52,28 @@ export function useRun(conversationId: string | null): RunSnapshot | undefined {
   return useSyncExternalStore(
     subscribe,
     () =>
-      conversationId ? chat?.getRun(conversationId)?.getSnapshot() : undefined,
+      conversationId ? chat?.getRuns(conversationId)[0]?.getSnapshot() : undefined,
+    () => undefined
+  );
+}
+
+const NO_RUNS: readonly RequestRun[] = [];
+
+/** The runs of a conversation's latest turn, one for each model asked. */
+export function useRuns(conversationId: string | null): readonly RequestRun[] {
+  const chat = useAccountChat()?.chat;
+  return useSyncExternalStore(
+    chat?.subscribe ?? none,
+    () => (chat && conversationId ? chat.getRuns(conversationId) : NO_RUNS),
+    () => NO_RUNS
+  );
+}
+
+/** One run as it stands, re-rendering at most once per frame. */
+export function useRunOf(run: RequestRun | undefined): RunSnapshot | undefined {
+  return useSyncExternalStore(
+    run?.subscribe ?? none,
+    () => run?.getSnapshot(),
     () => undefined
   );
 }
@@ -152,4 +175,4 @@ export { pricedRequest } from "./priced";
 export { editedOf, questionOf } from "./question";
 export type { ChatModel, FileSync, PictureChoice } from "./ports";
 export { DEFAULT_FILE_SERVERS, isPictureType } from "./ports";
-export type { RunSnapshot } from "./run";
+export type { RequestRun, RunSnapshot } from "./run";

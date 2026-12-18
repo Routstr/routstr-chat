@@ -85,12 +85,12 @@ describe("chat with real money", () => {
     const { chat, wallet, credit, history } = await account();
 
     const turn = await chat.chat.send("c", "hello", model());
-    const reply = await turn.reply;
+    const reply = await turn.replies[0];
     await turn.settled;
 
-    expect(turn.run.getSnapshot()).toMatchObject({ phase: "done" });
+    expect(turn.runs[0].getSnapshot()).toMatchObject({ phase: "done" });
     expect(
-      turn.run.getSnapshot().error ?? turn.run.getSnapshot().warning
+      turn.runs[0].getSnapshot().error ?? turn.runs[0].getSnapshot().warning
     ).toBeUndefined();
     expect(reply?.content).toBe("Echo: hello");
     expect(history.branch("c").map((m) => m.role)).toEqual([
@@ -125,7 +125,7 @@ describe("chat with real money", () => {
     const second = await chat.chat.send("c", "two", model());
     await second.settled;
 
-    expect(second.run.getSnapshot().phase).toBe("done");
+    expect(second.runs[0].getSnapshot().phase).toBe("done");
     expect(wallet.sats).toBe(afterFirst);
     chat.dispose();
   });
@@ -168,8 +168,8 @@ describe("chat with real money", () => {
     const thoughts: string[] = [];
 
     const turn = await chat.chat.send("c", "why? [kit:think]", model());
-    turn.run.subscribe(() => thoughts.push(turn.run.getSnapshot().thinking));
-    const reply = await turn.reply;
+    turn.runs[0].subscribe(() => thoughts.push(turn.runs[0].getSnapshot().thinking));
+    const reply = await turn.replies[0];
     await turn.settled;
 
     expect(thoughts.some((t) => t.includes("Thinking about it."))).toBe(true);
@@ -193,7 +193,7 @@ describe("chat with real money", () => {
       const turn = await chat.chat.send("c", "hello", unpinned);
       await turn.settled;
 
-      expect(turn.run.getSnapshot().phase).toBe("failed");
+      expect(turn.runs[0].getSnapshot().phase).toBe("failed");
       expect(await kit.upstream.requests()).toEqual([]);
       expect(wallet.sats).toBe(300);
     } finally {
@@ -210,7 +210,7 @@ describe("chat with real money", () => {
     const next = session();
     const turn = await next.chat.send("c", "again", unpinned);
     await turn.settled;
-    expect(turn.run.getSnapshot().phase).toBe("done");
+    expect(turn.runs[0].getSnapshot().phase).toBe("done");
     expect(wallet.sats).toBeLessThan(300);
     next.dispose();
   });
@@ -291,7 +291,7 @@ describe("chat with real money", () => {
     });
     await turn.settled;
 
-    expect(turn.run.getSnapshot().phase).toBe("done");
+    expect(turn.runs[0].getSnapshot().phase).toBe("done");
     expect(await kit.upstream.requests()).toHaveLength(1);
     expect(
       credit.keys
@@ -333,7 +333,7 @@ describe("chat with real money", () => {
     // replays that payout
     const turn = await chat.chat.send("c", "[kit:usage=10,10] hello", model());
     await turn.settled;
-    expect(turn.run.getSnapshot().phase).toBe("done");
+    expect(turn.runs[0].getSnapshot().phase).toBe("done");
 
     // the mint is back: the wallet takes the payout in, and the new key's
     // change comes home
@@ -355,8 +355,8 @@ describe("chat with real money", () => {
     await turn.settled;
     await chat.refund();
 
-    expect(turn.run.getSnapshot().phase).toBe("failed");
-    expect(await turn.reply).toBeUndefined();
+    expect(turn.runs[0].getSnapshot().phase).toBe("failed");
+    expect(await turn.replies[0]).toBeUndefined();
     expect(wallet.sats).toBe(300);
     await settledAndUnspent(wallet);
     chat.dispose();
@@ -370,17 +370,48 @@ describe("chat with real money", () => {
       "go [kit:chunk=300] [kit:text=one two three four five six]",
       model()
     );
-    await vi.waitFor(() => expect(turn.run.getSnapshot().text).not.toBe(""), {
+    await vi.waitFor(() => expect(turn.runs[0].getSnapshot().text).not.toBe(""), {
       timeout: 20_000,
     });
     chat.chat.stop("c");
-    const reply = await turn.reply;
+    const reply = await turn.replies[0];
     await turn.settled;
     await chat.refund();
 
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
     expect(reply?.content).toEqual(expect.stringMatching(/\S/));
     expect(wallet.sats).toBeGreaterThanOrEqual(298);
+    await settledAndUnspent(wallet);
+    chat.dispose();
+  });
+
+  it("asks three models at once from a fresh wallet, answers them together, and loses nothing", async () => {
+    const { chat, wallet, credit, history } = await account();
+    const models = ["kit-cheap", "kit-vision", "kit-echo"];
+    const started = Date.now();
+
+    const turn = await chat.chat.send(
+      "c",
+      "hello [kit:slow=1500]",
+      ...models.map((id) => ({ id, provider: kit.coreUrl }))
+    );
+    const replies = await Promise.all(turn.replies);
+    await turn.settled;
+
+    // one after another would take 4.5 s
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(turn.runs.map((r) => r.getSnapshot().phase)).toEqual(["done", "done", "done"]);
+    expect(replies.map((r) => [r?._modelId, r?.content])).toEqual(models.map((id) => [id, "Echo: hello"]));
+    expect(history.branch("c").at(-1)?._eventId).toBe(replies[0]?._eventId);
+    await vi.waitFor(() =>
+      expect(replies.every((r) => chat.costs.getSnapshot()[r!._eventId] > 0)).toBe(true)
+    );
+    const spent = replies.reduce((sum, r) => sum + chat.costs.getSnapshot()[r!._eventId], 0);
+    await chat.refund();
+
+    expect(credit.keys.storage().getAllApiKeys()).toEqual([]);
+    // what left the wallet is what the answers cost, to the whole sat
+    expect(300 - wallet.sats).toBeLessThanOrEqual(Math.ceil(spent) + 1);
     await settledAndUnspent(wallet);
     chat.dispose();
   });
@@ -397,13 +428,13 @@ describe("chat with real money", () => {
       { timeout: 20_000 }
     );
     chat.chat.stop("c");
-    await turn.reply;
+    await turn.replies[0];
     expect(chat.chat.asking("c")).toBe(false);
     await turn.settled;
     await chat.refund();
 
     expect(wallet.sats).toBeGreaterThanOrEqual(298);
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
     expect(credit.keys.storage().getXcashuTokens()).toEqual({});
     await settledAndUnspent(wallet);
     chat.dispose();
@@ -419,10 +450,10 @@ describe("chat with real money", () => {
       return token;
     };
     const turn = await chat.chat.send("c", "go [kit:slow=3000]", model());
-    await turn.reply;
+    await turn.replies[0];
     await turn.settled;
 
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
     expect(wallet.sats).toBeLessThan(300);
     expect(chat.held.get()).toBe(300 - wallet.sats);
     await vi.waitFor(
@@ -458,7 +489,7 @@ describe("chat with real money", () => {
     const later = alice.session();
     await later.refund();
 
-    expect(turn.run.getSnapshot().phase).toBe("stopped");
+    expect(turn.runs[0].getSnapshot().phase).toBe("stopped");
     expect(alice.wallet.sats).toBeGreaterThanOrEqual(298);
     await settledAndUnspent(alice.wallet);
     later.dispose();
@@ -478,7 +509,7 @@ describe("chat with real money", () => {
     const turn = await chat.chat.send("c", "hello node", model());
     await turn.settled;
 
-    expect(turn.run.getSnapshot()).toMatchObject({ phase: "done" });
+    expect(turn.runs[0].getSnapshot()).toMatchObject({ phase: "done" });
     expect(wallet.sats).toBe(300);
     chat.dispose();
   });

@@ -19,7 +19,7 @@ const memory = (): Pick<Storage, "getItem" | "setItem" | "removeItem"> => {
 };
 
 export function labChat(history: ChatHistory, params: URLSearchParams): AccountChatView {
-  const pay: Pay = async ({ messages }, callbacks, signal) => {
+  const answer = async ({ messages, callbacks, signal }: Parameters<Pay>[0][number]) => {
     const wait = (ms: number) =>
       new Promise<void>((resolve) => {
         const t = setTimeout(resolve, ms);
@@ -56,6 +56,7 @@ export function labChat(history: ChatHistory, params: URLSearchParams): AccountC
     callbacks.onMessageAppend?.({ role: "assistant", content: acc });
     callbacks.onRequestId?.(`lab-${Date.now()}`);
   };
+  const pay: Pay = (requests) => requests.map(answer);
   const costs = new ReplyCosts(memory(), "costs", async () => 18 + Math.round(Math.random() * 20));
   const chat = new ChatService({
     history,

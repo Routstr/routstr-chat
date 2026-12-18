@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCatalogModels, useCatalogService } from "@/features/catalog/view";
 import { getStorageItem, setStorageItem } from "@/utils/storageUtils";
 import { Icon } from "../icons";
 import { useUi } from "../ui";
 import { useModelPick } from "../pick";
+import { useChatModel } from "../useChatModel";
 import Details from "./Details";
 import type { Catalog } from "./useCatalog";
-import { SORTS, type Scope, type SortKey } from "./catalog";
+import { SORTS, answers, paints, type Row, type Scope, type SortKey } from "./catalog";
 import { NO_FILTERS, nounFor, type Filters } from "./helpers";
 import { useSections } from "./useSections";
 import { useListGlide } from "./useListGlide";
@@ -127,14 +128,22 @@ export default function Picker({
   const { strip, railItems, railOrder, edges, stripEdges, pickScope, railKey } = useMakerRail({ lay, cat, liveFavs, favScope, makerLabel, scope, searching, setScope: chooseScope, setActiveKey, railScroll, railGlide });
   // a tab this list no longer has (its last deal gone, no favorites, a maker nobody serves now): All
   if (!modelsLoading && !railOrder.includes(scope)) setScope("all");
-  const { commit, choose, toggleStar, fund, clearAll, allOn, push } = useChoose({
-    pick, allOn: providersOn, cat, ui, phone, only, draft, setDraft, say, onClose, favKeys, favIds, isFavRow, setQ, setF, setOnly, input, card, setView, onDetail, onList,
+  // a model is asked beside the one in use only where both answer in words
+  const leadAnswers = cat.models.some((m) => m.id === cat.current.id && answers(m) && !paints(m));
+  const { others } = useChatModel();
+  const asking = useMemo(() => others.map((o) => o.choice), [others]);
+  const alsoOf = useCallback(
+    (r: Row) => (leadAnswers && r.model.id !== cat.current.id && answers(r.model) && !paints(r.model) ? asking.some((c) => c.id === r.model.id) : undefined),
+    [leadAnswers, cat.current.id, asking]
+  );
+  const { commit, choose, toggleStar, toggleAlso, fund, clearAll, allOn, push } = useChoose({
+    pick, asking, allOn: providersOn, cat, ui, phone, only, draft, setDraft, say, onClose, favKeys, favIds, isFavRow, setQ, setF, setOnly, input, card, setView, onDetail, onList,
   });
 
   /* ── open, place, close ─────────────────────────────────────────────── */
   const { shown, entering, hints, setHints, leaveCard } = useOpenClose({ open, phone, card, input, onGone, onClose, setMenu });
   const { onKey, onListMove, onListClick } = useKeys({
-    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, toggleStar, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
+    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
   });
   const { dRow, dHost, onBack, onStar, onUse, onRoute } = useDetail({ detailKey, idxOf, flat, activeIdx, cat, draft, setDraft, only, push, toggleStar, choose, commit, say });
   const { menuH, menuMore, setMenuMore, menuKey, pickSort } = useSortMenu({ menu, setMenu, listEl, sortBtn, menuEl, card, sort: listSort, setSort: inDeals ? setDealSort : setSort, setDir: inDeals ? setDealDir : setDir });
@@ -197,7 +206,7 @@ export default function Picker({
 
       <List
         listEl={listEl} glide={glide} hidden={hidden} total={total} loading={loading} sections={sections} cap={cap} more={more} facts={facts}
-        isFavRow={isFavRow} isCurrent={isCurrent} activeIdx={activeIdx} phone={phone} q={q} scope={scope} f={f} only={only}
+        isFavRow={isFavRow} isCurrent={isCurrent} alsoOf={alsoOf} activeIdx={activeIdx} phone={phone} q={q} scope={scope} f={f} only={only}
         cat={cat} clearAll={clearAll} fund={fund} allOn={allOn} onListMove={onListMove} onListClick={onListClick}
       />
 

@@ -58,9 +58,9 @@ it("pays out both keys of a reply that failed over", async () => {
     id: "kit-cheap",
   });
   await turn.settled;
-  await turn.reply;
+  await turn.replies[0];
   const keys = credit.keys.storage().getAllApiKeys();
-  expect(turn.run.getSnapshot().phase).toBe("done");
+  expect(turn.runs[0].getSnapshot().phase).toBe("done");
   expect(keys.map((k) => k.baseUrl).sort()).toEqual([ONE, TWO].sort());
   for (const key of keys)
     expect(await atCore(key.baseUrl, key.key)).toBeGreaterThan(0);

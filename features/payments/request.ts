@@ -1,5 +1,5 @@
 import type { StorageAdapter, WalletAdapter } from "@routstr/sdk/wallet";
-import type { Pay } from "@/features/chat/ports";
+import type { Pay, PayRequest } from "@/features/chat/ports";
 import { nodeModeWords, withNodeModeError } from "./nodeErrors";
 import { lockedAfter } from "./lateWrites";
 import { promptTokensOf, replyCap } from "./replyCap";
@@ -134,121 +134,168 @@ const referencesOf = (messages: { role: string; content: unknown }[]) => {
   );
 };
 
-/** Pays for each request of one account through the Routstr SDK. */
+/** Pays for the requests of one turn through the Routstr SDK, under one hold
+ *  of the account's payment lock: they run at once, and nothing else pays
+ *  until all of them have settled. A failure before they start fails them
+ *  all; after that, each fails alone. */
 export function createPay(deps: PayDeps): Pay {
-  return async ({ messages, model }, callbacks, signal) => {
-    const node = deps.payingNode();
-    const source = node ? "node" : "direct";
-    // A request that started in one mode must not route in the other: the
-    // SDK's own discovery would turn an unreviewed node off for good
-    const sameSource = () => deps.payingNode()?.url === node?.url;
-    const release = await deps.keys.lock(signal);
-    // The SDK may top a key up in the background after the answer: once the
-    // lock is released that must not spend, or two payments would overlap
-    let settled = false;
-    // A spend already past that check finishes under the lock, its handoff
-    // included: that handoff runs inside the wallet's lock, so it must never
-    // wait for this one
-    let released = false;
-    const sends = new Set<Promise<string>>();
-    const purse: Purse = {
-      ...deps.purse,
-      send: (...args) => {
-        const sent = deps.purse.send(...args);
-        sends.add(sent);
-        return sent;
-      },
-    };
-    try {
-      await deps.keys.reload(source);
-      if (signal.aborted) return;
-      if (!sameSource()) throw sourceChanged();
-      const storage = lockedAfter(
-        deps.keys.storage(source),
-        () => released,
-        deps.keys,
-        source
-      );
-      if (node) {
-        await deps.sdk.ensureNode(node.url);
-        // setApiKey refuses to overwrite a key
-        if (storage.getApiKey(node.url)?.key !== node.apiKey) {
-          storage.replaceApiKey!(node.url, node.apiKey);
-          await deps.keys.flush("node");
-        }
-        if (!sameSource()) throw sourceChanged();
-      }
-      const wallet = sdkWallet(
-        purse,
-        () => !settled && !signal.aborted && deps.live() && sameSource(),
-        Boolean(node),
-        { listed: (token) => keeps(storage, token) }
-      );
-      const warm = deps.sdk.warm();
-      const forcedProvider = node ? node.url : (warm && model.provider) || undefined;
-      if (model.picture) {
-        const { n, resolution, quality } = model.picture;
-        const references = referencesOf(messages);
-        callbacks.onPaymentProcessing?.(true);
-        const { urls, sats } = await deps.sdk.pictures({
-          modelId: model.id,
-          body: {
-            prompt: promptOf(messages),
-            ...(n > 1 && { n }),
-            ...(resolution && { resolution }),
-            ...(quality && { quality }),
-            ...(references.length > 0 && { input_references: references }),
-          },
-          forcedProvider,
-          torMode: deps.sdk.torMode(),
-          walletAdapter: wallet,
-          storageAdapter: storage,
-          signal,
-          ...warm,
-        });
-        if (!urls.length) throw new Error("The provider sent no picture.");
-        if (sats !== undefined) callbacks.onCost?.(sats);
-        callbacks.onMessageAppend({ role: "assistant", content: urls.map((url) => ({ type: "image_url", image_url: { url } })) });
-        return;
-      }
-      await deps.sdk.request(
-        {
-          messageHistory: messages,
-          modelId: model.id,
-          maxTokens: replyCap(model.room, () => promptTokensOf(messages)),
-          // The node is the only provider in node mode. Elsewhere a pinned
-          // provider is forced only when the SDK reads our warm cache: cold, it
-          // refetches and throws if that provider dropped the model.
-          forcedProvider,
-          torMode: deps.sdk.torMode(),
-          walletAdapter: wallet,
-          storageAdapter: storage,
-          abortSignal: signal,
-          ...warm,
-        },
-        node
-          ? {
-              ...callbacks,
-              onMessageAppend: (message) =>
-                callbacks.onMessageAppend(withNodeModeError(message)),
-            }
-          : callbacks
-      );
-    } catch (error) {
-      if (node && error instanceof Error) {
-        const words = nodeModeWords(error.message);
-        if (words !== error.message) throw new Error(words, { cause: error });
-      }
-      throw error;
-    } finally {
-      settled = true;
-      await Promise.allSettled(sends);
-      released = true;
-      try {
-        await deps.keys.flush(source);
-      } finally {
-        release();
-      }
-    }
+  return (requests) => {
+    const each = payTogether(deps, requests);
+    return requests.map((_, i) =>
+      each.then((settled) => {
+        const result = settled[i];
+        if (result.status === "rejected") throw result.reason;
+      })
+    );
   };
+}
+
+async function payTogether(
+  deps: PayDeps,
+  requests: PayRequest[]
+): Promise<PromiseSettledResult<void>[]> {
+  const node = deps.payingNode();
+  const source = node ? "node" : "direct";
+  // A request that started in one mode must not route in the other: the
+  // SDK's own discovery would turn an unreviewed node off for good
+  const sameSource = () => deps.payingNode()?.url === node?.url;
+  const release = await deps.keys.lock(allStopped(requests.map((r) => r.signal)));
+  // A spend already past its check finishes under the lock, its handoff
+  // included: that handoff runs inside the wallet's lock, so it must never
+  // wait for this one
+  let released = false;
+  const sends = new Set<Promise<string>>();
+  const purse: Purse = {
+    ...deps.purse,
+    send: (...args) => {
+      const sent = deps.purse.send(...args);
+      sends.add(sent);
+      return sent;
+    },
+  };
+  try {
+    await deps.keys.reload(source);
+    if (!sameSource()) throw sourceChanged();
+    const storage = lockedAfter(
+      deps.keys.storage(source),
+      () => released,
+      deps.keys,
+      source
+    );
+    if (node) {
+      await deps.sdk.ensureNode(node.url);
+      // setApiKey refuses to overwrite a key
+      if (storage.getApiKey(node.url)?.key !== node.apiKey) {
+        storage.replaceApiKey!(node.url, node.apiKey);
+        await deps.keys.flush("node");
+      }
+      if (!sameSource()) throw sourceChanged();
+    }
+    const warm = deps.sdk.warm();
+    return await Promise.allSettled(
+      requests.map(async ({ messages, model, callbacks: given, signal }) => {
+        if (signal.aborted) return;
+        let answered = false;
+        const callbacks: PayRequest["callbacks"] = {
+          ...given,
+          onMessageAppend: (message) => {
+            answered = true;
+            given.onMessageAppend(message);
+          },
+        };
+        // The SDK may top a key up in the background after the answer: once
+        // this request is over that must not spend
+        let settled = false;
+        const wallet = sdkWallet(
+          purse,
+          () => !settled && !signal.aborted && deps.live() && sameSource(),
+          Boolean(node),
+          { listed: (token) => keeps(storage, token) }
+        );
+        const forcedProvider = node ? node.url : (warm && model.provider) || undefined;
+        try {
+          if (model.picture) {
+            const { n, resolution, quality } = model.picture;
+            const references = referencesOf(messages);
+            callbacks.onPaymentProcessing?.(true);
+            const { urls, sats } = await deps.sdk.pictures({
+              modelId: model.id,
+              body: {
+                prompt: promptOf(messages),
+                ...(n > 1 && { n }),
+                ...(resolution && { resolution }),
+                ...(quality && { quality }),
+                ...(references.length > 0 && { input_references: references }),
+              },
+              forcedProvider,
+              torMode: deps.sdk.torMode(),
+              walletAdapter: wallet,
+              storageAdapter: storage,
+              signal,
+              ...warm,
+            });
+            if (!urls.length) throw new Error("The provider sent no picture.");
+            if (sats !== undefined) callbacks.onCost?.(sats);
+            callbacks.onMessageAppend({ role: "assistant", content: urls.map((url) => ({ type: "image_url", image_url: { url } })) });
+            return;
+          }
+          await deps.sdk.request(
+            {
+              messageHistory: messages,
+              modelId: model.id,
+              maxTokens: replyCap(model.room, () => promptTokensOf(messages)),
+              // The node is the only provider in node mode. Elsewhere a pinned
+              // provider is forced only when the SDK reads our warm cache: cold, it
+              // refetches and throws if that provider dropped the model.
+              forcedProvider,
+              torMode: deps.sdk.torMode(),
+              walletAdapter: wallet,
+              storageAdapter: storage,
+              abortSignal: signal,
+              ...warm,
+            },
+            node
+              ? {
+                  ...callbacks,
+                  onMessageAppend: (message) =>
+                    callbacks.onMessageAppend(withNodeModeError(message)),
+                }
+              : callbacks
+          );
+        } catch (error) {
+          const words = error instanceof Error ? error.message : String(error);
+          const said = node ? nodeModeWords(words) : words;
+          // the others may answer for a while yet: this one says why now
+          if (requests.length > 1 && !answered && !signal.aborted) {
+            callbacks.onMessageAppend({ role: "system", content: said });
+            return;
+          }
+          if (said !== words) throw new Error(said, { cause: error });
+          throw error;
+        } finally {
+          settled = true;
+        }
+      })
+    );
+  } finally {
+    await Promise.allSettled(sends);
+    released = true;
+    try {
+      await deps.keys.flush(source);
+    } finally {
+      release();
+    }
+  }
+}
+
+/** Aborts once every one of `signals` has: a wait for the lock ends only
+ *  when no request still wants it. */
+function allStopped(signals: AbortSignal[]): AbortSignal {
+  const all = new AbortController();
+  const check = () => {
+    if (signals.every((signal) => signal.aborted)) all.abort();
+  };
+  signals.forEach((signal) => signal.addEventListener("abort", check, { once: true }));
+  check();
+  return all.signal;
 }

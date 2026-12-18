@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryDriver, type StorageDriver } from "@routstr/sdk/storage";
 import { BalanceManager } from "@routstr/sdk/wallet";
 import type { Purse, Sdk } from "../ports";
+import type { Pay, PayRequest } from "@/features/chat/ports";
 import { createPay, sdkWallet } from "../request";
 import {
   fakeKeys,
@@ -26,6 +27,11 @@ const request = {
   messages: [{ role: "user", content: "hi" }],
   model: { id: "m" },
 };
+/** A turn that asks one model. */
+const alone =
+  (pay: Pay) =>
+  (asked: Pick<PayRequest, "messages" | "model">, cb: PayRequest["callbacks"], signal: AbortSignal) =>
+    pay([{ ...asked, callbacks: cb, signal }])[0];
 const NODE = { url: "https://node.example/", apiKey: "node-key" };
 const P1 = "https://one.example/";
 const P2 = "https://two.example/";
@@ -51,7 +57,7 @@ async function setup(node: typeof NODE | null = null) {
   const fetch = heldFetch();
   const sdk = fakeSdk(fetch.request);
   const current = { node };
-  const pay = createPay({
+  const turn = createPay({
     keys: credit.keys,
     purse: wallet.purse,
     sdk,
@@ -59,7 +65,8 @@ async function setup(node: typeof NODE | null = null) {
     live: () => true,
   });
   return {
-    pay,
+    pay: alone(turn),
+    turn,
     credit,
     wallet,
     fetch,
@@ -77,13 +84,13 @@ async function paidInOneOfTwoTabs(disk: StorageDriver = createMemoryDriver()) {
   here.storage().setApiKey(P1, "k1");
   await here.flush();
   const { request: fetchAI, calls } = heldFetch();
-  const pay = createPay({
+  const pay = alone(createPay({
     keys: here,
     purse: fakePurse().purse,
     sdk: fakeSdk(fetchAI),
     payingNode: () => null,
     live: () => true,
-  });
+  }));
   const paying = pay(request, callbacks(), new AbortController().signal);
   await tick();
   const storage = calls[0].args[0].storageAdapter!;
@@ -372,6 +379,25 @@ describe("createPay", () => {
     expect(credit.held).toBe(0);
   });
 
+  it("pays a turn's models at once under one hold of the lock, and lets go once all have settled", async () => {
+    const { turn, credit, fetch } = await setup();
+    const asked = (id: string) => ({ ...request, model: { id }, callbacks: callbacks(), signal: new AbortController().signal });
+
+    const [first, second] = [asked("m"), asked("o")];
+    const [m, o] = turn([first, second]);
+    await tick();
+    expect(fetch.calls.map((call) => call.args[0].modelId)).toEqual(["m", "o"]);
+    expect(credit.keys.reload).toHaveBeenCalledTimes(1);
+
+    // o fails while m still answers: it says why at once, not when m is done
+    fetch.calls[1].fail(new Error("o is down"));
+    await tick();
+    expect(second.callbacks.onMessageAppend).toHaveBeenCalledWith({ role: "system", content: "o is down" });
+    fetch.calls[0].finish();
+    await Promise.all([m, o]);
+    expect(credit.held).toBe(0);
+  });
+
   it("reads what other tabs wrote before paying", async () => {
     const { pay, credit, fetch } = await setup();
 
@@ -568,13 +594,13 @@ describe("createPay", () => {
         await storage.flush?.();
       });
     });
-    const pay = createPay({
+    const pay = alone(createPay({
       keys,
       purse,
       sdk,
       payingNode: () => null,
       live: () => true,
-    });
+    }));
     const answered = pay(request, callbacks(), new AbortController().signal);
     await out;
     const next = pay(request, callbacks(), new AbortController().signal);
