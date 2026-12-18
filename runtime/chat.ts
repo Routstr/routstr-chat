@@ -1,4 +1,4 @@
-import { ReplyCosts } from "@/features/chat/costs";
+import { ReplyCosts, ReplyTimes } from "@/features/chat/costs";
 import type { Attachments, ChatHistory } from "@/features/chat/ports";
 import { ChatService } from "@/features/chat/service";
 import type { AccountChatView } from "@/features/chat/view";
@@ -19,7 +19,7 @@ import { owned } from "@/features/session/owned";
 
 interface AccountChatDeps {
   owner: string;
-  /** Where reply costs are kept (localStorage). */
+  /** Where reply costs and times are kept (localStorage). */
   storage: Pick<Storage, "getItem" | "setItem">;
   /** This tab's own storage (sessionStorage). */
   tab: Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -52,11 +52,17 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
     owned("sats_spent_by_event", deps.owner),
     deps.sdk.cost
   );
+  const times = new ReplyTimes(
+    deps.storage,
+    owned("reply_times", deps.owner),
+    deps.sdk.sentAt
+  );
   const chat = new ChatService({
     history: deps.history,
     attachments: deps.attachments,
     pay: createPay(payments),
     costs,
+    times,
     tab: deps.tab,
     locks: deps.locks,
   });
@@ -130,6 +136,7 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
   return {
     chat,
     costs,
+    times,
     refund: () => refund(true),
     held: {
       subscribe(listener) {

@@ -1,8 +1,10 @@
-import { ReplyCosts } from "@/features/chat/costs";
+import { ReplyCosts, ReplyTimes } from "@/features/chat/costs";
 import { DEFAULT_FILE_SERVERS, type ChatHistory, type Pay } from "@/features/chat/ports";
 import { ChatService } from "@/features/chat/service";
 import type { AccountChatView } from "@/features/chat/view";
 import type { CatalogService } from "@/features/catalog/service";
+import type { UsageLog } from "@/features/wallet/ports";
+import type { UsageTrackingEntry } from "@routstr/sdk/storage";
 import { ANSWER_2, STREAM_3, THINKING } from "@/components/v2/lab/FakeChat";
 import { LAB_MODELS, PICKS, labRoutes } from "@/components/v2/lab/catalog";
 
@@ -18,6 +20,11 @@ const memory = (): Pick<Storage, "getItem" | "setItem" | "removeItem"> => {
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
 };
 
+// what each pretend answer used, as a node reports it, and when it went out
+const used: UsageTrackingEntry[] = [];
+const sent = new Map<string, number>();
+export const labUsage: UsageLog = { list: async () => used, clear: async () => void (used.length = 0) };
+
 export function labChat(history: ChatHistory, params: URLSearchParams): AccountChatView {
   const pay: Pay = async ({ messages }, callbacks, signal) => {
     const wait = (ms: number) =>
@@ -27,6 +34,7 @@ export function labChat(history: ChatHistory, params: URLSearchParams): AccountC
       });
     callbacks.onPaymentProcessing?.(true);
     await wait(700);
+    const sentAt = Date.now();
     if (params.get("fail")) {
       await wait(2400);
       if (!signal.aborted) callbacks.onMessageAppend?.({ role: "system", content: "The provider did not respond to this request." });
@@ -54,19 +62,31 @@ export function labChat(history: ChatHistory, params: URLSearchParams): AccountC
     }
     if (signal.aborted) return;
     callbacks.onMessageAppend?.({ role: "assistant", content: acc });
-    callbacks.onRequestId?.(`lab-${Date.now()}`);
+    const id = `lab-${Date.now()}`;
+    sent.set(id, sentAt);
+    const out = Math.round(acc.length / 4) + (params.get("nothink") ? 0 : Math.round(THINKING.length / 4));
+    const usd = 0.0124;
+    used.unshift({
+      id, requestId: id, timestamp: Date.now(), modelId: "lab", baseUrl: "https://ashen.rocks/", provider: "openrouter:openrouter:Anthropic",
+      promptTokens: 1204, completionTokens: out, totalTokens: 1204 + out, cacheReadInputTokens: 800,
+      cost: usd, totalUsd: usd, satsCost: 13.1, inputMsats: 2300, outputMsats: 10800,
+    });
+    callbacks.onRequestId?.(id);
   };
-  const costs = new ReplyCosts(memory(), "costs", async () => 18 + Math.round(Math.random() * 20));
+  const costs = new ReplyCosts(memory(), "costs", async (id) => used.find((e) => e.id === id)?.satsCost);
+  const times = new ReplyTimes(memory(), "times", async (id) => sent.get(id));
   const chat = new ChatService({
     history,
     attachments: { forRequest: async (sent) => sent as never, forSave: async (message) => message },
     pay,
     costs,
+    times,
     tab: memory(),
   });
   return {
     chat,
     costs,
+    times,
     refund: async () => [],
     held: { subscribe: () => () => {}, get: () => 0, keys: () => NO_CREDIT, returning: () => false },
     viewing: () => {},

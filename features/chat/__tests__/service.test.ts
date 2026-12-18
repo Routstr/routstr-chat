@@ -17,6 +17,7 @@ let provider: ReturnType<typeof manualPay>;
 let attachments: ReturnType<typeof passThroughAttachments>;
 let chat: ChatService;
 let costs: { record: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
+let times: { record: ReturnType<typeof vi.fn> };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,11 +31,13 @@ beforeEach(() => {
   provider = manualPay();
   attachments = passThroughAttachments();
   costs = { record: vi.fn(async () => {}), set: vi.fn() };
+  times = { record: vi.fn(async () => {}) };
   chat = new ChatService({
     history,
     attachments,
     pay: provider.pay,
     costs,
+    times,
     tab: tabStorage(),
   });
 });
@@ -103,7 +106,7 @@ describe("ChatService: saving before paying", () => {
 describe("ChatService: a page that goes away mid-turn", () => {
   it("is known on the tab's next load, and only there, until a turn runs there again", async () => {
     const tab = tabStorage();
-    const deps = { history, attachments, pay: provider.pay, costs, tab };
+    const deps = { history, attachments, pay: provider.pay, costs, times, tab };
     const left = new ChatService(deps);
     await left.send("c", "hello", model);
     expect(left.cutOff("c")).toBe(false);
@@ -400,6 +403,7 @@ describe("ChatService: what a reply keeps", () => {
       }),
       pay: provider.pay,
       costs,
+      times,
       tab: tabStorage(),
     });
     const sourced = [
@@ -457,6 +461,7 @@ describe("ChatService: files", () => {
       attachments: createAttachments(files),
       pay: provider.pay,
       costs,
+      times,
       tab: tabStorage(),
     });
     const question = [
@@ -604,6 +609,11 @@ describe("ChatService: what a reply cost", () => {
     await flush();
 
     expect(costs.record).toHaveBeenCalledWith(saved!._eventId, "req-7");
+    expect(times.record).toHaveBeenCalledWith(
+      saved!._eventId,
+      expect.objectContaining({ endedAt: expect.any(Number) }),
+      "req-7"
+    );
   });
 
   it("records nothing for a turn without a saved answer", async () => {
@@ -620,6 +630,7 @@ describe("ChatService: what a reply cost", () => {
     await flush();
 
     expect(costs.record).not.toHaveBeenCalled();
+    expect(times.record).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 });

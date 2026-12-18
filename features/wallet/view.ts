@@ -25,6 +25,7 @@ import {
 } from "./hooks/purseBridge";
 import { useWalletEvent } from "./hooks/useWalletEvent";
 import type { RelayOutcome } from "@/features/relays/service";
+import type { UsageTrackingEntry } from "@routstr/sdk/storage";
 import type { UsageLog } from "./ports";
 import { toSats, type Purse } from "./purse";
 import { dropSpent } from "./spent";
@@ -205,6 +206,25 @@ export const AdoptContext = createContext<
 /** The SDK's usage log, the one replies are recorded in; filled by the
  *  composition root. Without it Usage shows nothing. */
 export const UsageLogContext = createContext<UsageLog | null>(null);
+
+/** One request's line in the usage log, by its id, for a request made after
+ *  `after` (ms): null until it is read, and when the log no longer has it. */
+export function useUsageEntry(requestId: string | undefined, after: number) {
+  const log = useContext(UsageLogContext);
+  const [entry, setEntry] = useState<UsageTrackingEntry | null>(null);
+  useEffect(() => {
+    if (!log || !requestId) return;
+    let live = true;
+    log.list({ after }).then(
+      (entries) => live && setEntry(entries.find((e) => e.id === requestId) ?? null),
+      (error) => console.warn("Could not read the usage log", error)
+    );
+    return () => {
+      live = false;
+    };
+  }, [log, requestId, after]);
+  return entry;
+}
 
 /** The mints the provider about to be paid takes, for `sats` of new money,
  *  read when money is added; filled by the composition root from the catalog,

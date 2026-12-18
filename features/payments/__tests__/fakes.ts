@@ -162,6 +162,7 @@ export function fakeSdk(request: Sdk["request"] = vi.fn(async () => {})) {
       }),
     pictures: vi.fn<Sdk["pictures"]>(async () => ({ urls: [] })),
     cost: vi.fn(async () => undefined),
+    sentAt: vi.fn(async () => undefined),
     warm: vi.fn(() => undefined),
     ensureNode: vi.fn(async () => {}),
     torMode: () => false,

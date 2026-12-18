@@ -268,6 +268,7 @@ describe("chat with real money", () => {
       pictures: sdk.pictures,
       client: sdk.client,
       cost: sdk.cost,
+      sentAt: sdk.sentAt,
       warm: () => catalog.warm(),
       ensureNode: (url) => catalog.ensureNode(url),
       torMode: sdk.torMode,

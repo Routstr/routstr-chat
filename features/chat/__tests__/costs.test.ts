@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReplyCosts } from "../costs";
+import { ReplyCosts, ReplyTimes } from "../costs";
 import { memoryStorage } from "./fakes";
 
 const price = (sats?: number) => vi.fn(async () => sats);
@@ -71,5 +71,42 @@ describe("ReplyCosts", () => {
     await costs.record("reply-1", "req-1");
 
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ReplyTimes", () => {
+  const took = { startedAt: 1000, firstAt: 2500, endedAt: 9000 };
+
+  it("records when the node that answered got the request, from the SDK's request log", async () => {
+    const sentAt = vi.fn(async () => 1800);
+    const times = new ReplyTimes(memoryStorage(), "reply_times:alice", sentAt);
+
+    await times.record("reply-1", took, "req-1");
+
+    expect(sentAt).toHaveBeenCalledWith("req-1");
+    expect(times.getSnapshot()).toEqual({
+      "reply-1": { ...took, sentAt: 1800, requestId: "req-1" },
+    });
+  });
+
+  it("keeps the times already shown as they are when a new reply's arrive", async () => {
+    const times = new ReplyTimes(memoryStorage(), "reply_times:alice", async () => undefined);
+    await times.record("reply-1", took, "req-1");
+    const shown = times.getSnapshot()["reply-1"];
+
+    await times.record("reply-2", took, "req-2");
+
+    expect(times.getSnapshot()["reply-1"]).toBe(shown);
+  });
+
+  it("keeps the newest thousand replies, so this browser's storage stays small", async () => {
+    const storage = memoryStorage();
+    const times = new ReplyTimes(storage, "reply_times:alice", async () => undefined);
+    for (let i = 0; i <= 1000; i++) await times.record(`reply-${i}`, took);
+
+    const kept = JSON.parse(storage.getItem("reply_times:alice")!);
+    expect(Object.keys(kept)).toHaveLength(1000);
+    expect(kept["reply-0"]).toBeUndefined();
+    expect(times.getSnapshot()["reply-1000"]).toBeDefined();
   });
 });

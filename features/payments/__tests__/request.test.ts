@@ -320,7 +320,7 @@ describe("createPay", () => {
 
   it("gives a picture model the question's words and pictures, and nothing else", async () => {
     const { pay, sdk } = await setup();
-    sdk.pictures.mockResolvedValue({ urls: ["data:image/png;base64,AA"] });
+    sdk.pictures.mockResolvedValue({ urls: ["data:image/png;base64,AA"], requestId: "req-p" });
     const picture = { id: "p", picture: { n: 1, resolution: "1K" } };
     const question = {
       role: "user",
@@ -329,7 +329,8 @@ describe("createPay", () => {
         { type: "image_url" as const, image_url: { url: "data:image/png;base64,CAT" } },
       ],
     };
-    await pay({ messages: [question], model: picture }, callbacks(), new AbortController().signal);
+    const first = callbacks();
+    await pay({ messages: [question], model: picture }, first, new AbortController().signal);
     await pay({ messages: [{ role: "user", content: "a cat" }], model: picture }, callbacks(), new AbortController().signal);
     await pay({ messages: [{ role: "user", content: "two cats" }], model: { id: "p", picture: { n: 2 } } }, callbacks(), new AbortController().signal);
 
@@ -342,6 +343,8 @@ describe("createPay", () => {
       { prompt: "a cat", resolution: "1K" },
       { prompt: "two cats", n: 2 },
     ]);
+    // its line in the usage log, for the answer's details
+    expect(first.onRequestId).toHaveBeenCalledWith("req-p");
   });
 
   it("asks the SDK for a reply of at most 64k tokens when the model and the prompt leave room, so its deposit is sized for that", async () => {

@@ -5,7 +5,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { RefundResult } from "@/features/payments/refund";
-import type { ReplyCosts } from "./costs";
+import type { PerReply, ReplyCosts, ReplyTime } from "./costs";
 import { DEFAULT_FILE_SERVERS, type Files, type FileSync } from "./ports";
 import type { RunSnapshot } from "./run";
 import type { ChatService } from "./service";
@@ -14,6 +14,7 @@ import type { ChatService } from "./service";
 export interface AccountChatView {
   chat: ChatService;
   costs: ReplyCosts;
+  times: PerReply<ReplyTime>;
   refund(): Promise<RefundResult[]>;
   /** Sats this account holds at providers, main's old shared credit too. */
   held: {
@@ -148,7 +149,21 @@ export function useReplyCosts(): Record<string, number> {
   );
 }
 
+const noTimes: Record<string, ReplyTime> = {};
+
+/** How each reply of the active account came, by reply event id: only the
+ *  ones this browser asked for. */
+export function useReplyTimes(): Record<string, ReplyTime> {
+  const times = useAccountChat()?.times;
+  return useSyncExternalStore(
+    times?.subscribe ?? none,
+    () => times?.getSnapshot() ?? noTimes,
+    () => noTimes
+  );
+}
+
 export { pricedRequest } from "./priced";
+export type { ReplyTime } from "./costs";
 export { editedOf, questionOf } from "./question";
 export type { ChatModel, FileSync, PictureChoice } from "./ports";
 export { DEFAULT_FILE_SERVERS, isPictureType } from "./ports";
