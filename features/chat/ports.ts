@@ -11,6 +11,8 @@ export type StoredMessage = Message & { _eventId: string; _prevId: string };
 export interface ChatHistory {
   /** The branch on screen, root first, without system notes. */
   branch(conversationId: string): StoredMessage[];
+  /** What the person asks every model to follow; empty for nothing. */
+  instructions(): string;
   /** Resolves only once the message is on disk; it becomes the shown
    *  version at its place. A rejection means nothing was saved. Once
    *  `givenUp` aborts, a save still waiting for the keyring is dropped. */

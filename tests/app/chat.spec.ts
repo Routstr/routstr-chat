@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { generateSecretKey, nip19 } from "nostr-tools";
 import { expect, test } from "./fixtures";
 import { v2 } from "./drivers/v2";
@@ -145,6 +145,44 @@ test("an html answer runs in a box of its own: it cannot reach the app's storage
   const [file] = await Promise.all([page.waitForEvent("download"), fig.getByRole("button", { name: "Save page" }).click()]);
   expect(file.suggestedFilename()).toBe("probe-page.html");
   expect(await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString())).toBe(html);
+});
+
+test("your instructions go first to every chat model, and every device of the key has them", async ({
+  page,
+  context,
+  browser,
+  kit,
+  appUrl,
+}) => {
+  const nsec = nip19.nsecEncode(generateSecretKey());
+  await seedAccounts(context, [nsec]);
+  await kit.upstream.reset();
+  await v2.open(page, appUrl);
+  await seedKitProvider(page, kit.coreUrl, "kit-cheap");
+  await v2.fund(page, appUrl, await kit.mintToken(300));
+  const instructions = async (p: Page) => {
+    await p.getByRole("button", { name: /Accounts and settings$/ }).first().click();
+    await p.getByRole("menu", { name: "Accounts" }).getByRole("menuitem", { name: "Settings" }).click();
+    await p.locator("#nav-instructions").click();
+    return p.getByRole("textbox", { name: "Your instructions" });
+  };
+
+  await (await instructions(page)).fill("Answer like a pirate.");
+  // leaving settings keeps them
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await v2.send(page, "[kit:usage=10,10] hello kit");
+  await v2.waitReplyText(page, "Echo: hello kit");
+  expect((await kit.upstream.requests()).map((r) => r.system)).toEqual(["Answer like a pirate."]);
+
+  const other = await browser.newContext();
+  await seal(other, kit.env, appUrl);
+  await seedAccounts(other, [nsec]);
+  const second = await other.newPage();
+  await v2.open(second, appUrl);
+  await expect(await instructions(second)).toHaveValue("Answer like a pirate.");
+  await expect(second.locator("#nav-instructions")).toContainText("On");
+  await other.close();
 });
 
 test("a pinned chat stays first, on every device of the key, and can be unpinned by keys or a swipe", async ({

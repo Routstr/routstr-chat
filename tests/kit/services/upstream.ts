@@ -33,6 +33,8 @@ export interface UpstreamRequest {
   stream: boolean;
   behaviour: Behaviour;
   outcome?: "ok" | "failed" | "cut" | "aborted";
+  /** the system message the request opened with, as the upstream got it */
+  system?: string;
 }
 
 /** USD per token. Core turns these into sats with BTC_USD below. */
@@ -175,6 +177,7 @@ export async function startUpstream(): Promise<Upstream> {
       model: body.model,
       stream: !!body.stream,
       behaviour,
+      ...(body.messages[0]?.role === "system" && { system: textOf(body.messages[0]) }),
     };
     requests.push(record);
     res.on("close", () => (record.outcome ??= "aborted"));

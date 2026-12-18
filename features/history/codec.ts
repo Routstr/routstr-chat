@@ -7,6 +7,7 @@ const KIND_TITLE = 20002;
 // a pin is its own event, so a rename on a device that has not seen it never undoes it
 // (main reads only 20001 and passes over the rest)
 const KIND_PIN = 20003;
+const KIND_INSTRUCTIONS = 20004;
 
 /** The parent every first question points at. */
 export const ROOT_ID = "0".repeat(64);
@@ -95,6 +96,37 @@ export function decodePin(event: NostrEvent, keys: PnsKeys): Pin | null {
   const conversationId = tagOf(inner, "d");
   if (!conversationId) return null;
   return { conversationId, pinned: tagOf(inner, "pinned") === "1", eventId: event.id, createdAt: inner.created_at };
+}
+
+/** What the person asks every model to follow; the newest is the one in use. */
+export interface Instructions {
+  text: string;
+  eventId: string;
+  createdAt: number;
+}
+
+export function encodeInstructions(
+  text: string,
+  author: string,
+  createdAt: number,
+  keys: PnsKeys
+): NostrEvent {
+  return createPnsEvent(
+    {
+      kind: KIND_INSTRUCTIONS,
+      pubkey: author,
+      created_at: createdAt,
+      tags: [["client", "routstr-chat"]],
+      content: text,
+    },
+    keys
+  );
+}
+
+export function decodeInstructions(event: NostrEvent, keys: PnsKeys): Instructions | null {
+  const inner = decryptPnsEvent(event, keys);
+  if (inner?.kind !== KIND_INSTRUCTIONS || typeof inner.content !== "string") return null;
+  return { text: inner.content, eventId: event.id, createdAt: inner.created_at };
 }
 
 const tagOf = (inner: { tags?: unknown }, name: string): string | undefined =>

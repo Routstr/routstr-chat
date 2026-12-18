@@ -10,13 +10,16 @@ import type { Conversation, Message } from "@/types/chat";
 import { KIND_PNS, createPnsDeletionEvent, type PnsKeys } from "@/lib/pns";
 import type { AccountRelays } from "@/features/relays/service";
 import {
+  decodeInstructions,
   decodeMessage,
   decodePin,
   decodeTitle,
+  encodeInstructions,
   encodeMessage,
   encodePin,
   encodeTitle,
   type Entry,
+  type Instructions,
   type Pin,
   type Title,
 } from "./codec";
@@ -222,6 +225,21 @@ export class HistoryService {
     const event = encodePin(conversationId, pinned, this.owner, at, keys);
     this.authorOf.set(event.id, event.pubkey);
     this.store.ingest([], [], [decodePin(event, keys)!]);
+    await this.deps.log.put([event]);
+    this.publish(event);
+  }
+
+  /** What the person asks every model to follow: the newest any device of the key wrote. */
+  instructions = (): string => this.store.instructions()?.text ?? "";
+
+  async setInstructions(text: string): Promise<void> {
+    const next = text.trim();
+    if (next === this.instructions()) return;
+    const keys = await this.whenWritable();
+    const at = Math.max(nowSeconds(), (this.store.instructions()?.createdAt ?? 0) + 1);
+    const event = encodeInstructions(next, this.owner, at, keys);
+    this.authorOf.set(event.id, event.pubkey);
+    this.store.ingest([], [], [], [decodeInstructions(event, keys)!]);
     await this.deps.log.put([event]);
     this.publish(event);
   }
@@ -479,16 +497,19 @@ export class HistoryService {
     const entries: Entry[] = [];
     const titles: Title[] = [];
     const pins: Pin[] = [];
+    const told: Instructions[] = [];
     for (const event of events) {
       if (event.kind !== KIND_PNS || this.deleted.has(event.id)) continue;
       const entry = decodeMessage(event, keys);
       const title = entry ? null : decodeTitle(event, keys);
       const pin = entry || title ? null : decodePin(event, keys);
+      const instructions = entry || title || pin ? null : decodeInstructions(event, keys);
       if (entry) entries.push(entry);
       else if (title) titles.push(title);
       else if (pin) pins.push(pin);
+      else if (instructions) told.push(instructions);
     }
-    this.store.ingest(entries, titles, pins);
+    this.store.ingest(entries, titles, pins, told);
   }
 
   // main's "Forget chats after 7 days": run once, after the first sync

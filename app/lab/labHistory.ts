@@ -15,6 +15,7 @@ class LabHistory {
   private chats: Conversation[] = [];
   private selected = new Map<string, Map<number, string>>();
   private saved = 0;
+  private told = "";
   private views = new Map<string, { messages: Conversation["messages"]; picks: Map<number, string>; slots: ThreadSlot[] }>();
 
   constructor(private hooks: FakeHistoryHooks) {}
@@ -66,6 +67,11 @@ class LabHistory {
     return "ok";
   };
   writingKeys = () => undefined;
+  instructions = () => this.told;
+  setInstructions = async (text: string) => {
+    this.told = text.trim();
+    this.listeners.forEach((listener) => listener());
+  };
 }
 
 /** It fills only what screens read of a history service. */

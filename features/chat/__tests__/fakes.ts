@@ -18,6 +18,9 @@ export class FakeHistory implements ChatHistory {
   private next = 0;
   /** Set to make the next saves fail. */
   failing: Error | null = null;
+  /** What every model is asked to follow. */
+  told = "";
+  instructions = () => this.told;
   saves: Array<{ conversationId: string; message: Message }> = [];
 
   /** Like history: system notes old clients saved are left out. */

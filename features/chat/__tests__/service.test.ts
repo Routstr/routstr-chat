@@ -293,6 +293,26 @@ describe("ChatService: what the model is sent", () => {
     expect(turn.run.getSnapshot().warning).toBeUndefined();
   });
 
+  it("tells a chat model the person's instructions first, on a retry too, and a picture model never", async () => {
+    history.told = "Answer like a pirate.";
+    await exchange("Q1", "A1");
+    expect(provider.last.messages[0]).toEqual({ role: "system", content: "Answer like a pirate." });
+
+    history.told = "Be brief.";
+    const retry = await chat.retry("c", 1, model);
+    await flush();
+    expect(provider.last.messages).toEqual([
+      { role: "system", content: "Be brief." },
+      { role: "user", content: "Q1" },
+    ]);
+    provider.answer("A1b");
+    await retry.reply;
+
+    await chat.send("c", "a ship", { id: "p", picture: { n: 1 } });
+    await flush();
+    expect(provider.last.messages).toEqual([{ role: "user", content: "a ship" }]);
+  });
+
   it("says so when some attachments could not be loaded", async () => {
     vi.mocked(attachments.forRequest).mockResolvedValueOnce([
       { role: "user", content: [{ type: "text", text: "two files" }] },

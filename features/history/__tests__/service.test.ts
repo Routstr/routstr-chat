@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey } from "nostr-tools";
 import { KIND_PNS, createPnsDeletionEvent } from "@/lib/pns";
 import { DEFAULT_RELAYS, Relays } from "@/features/relays/service";
-import { ROOT_ID, decodeMessage, encodeMessage, encodePin, encodeTitle } from "../codec";
+import { ROOT_ID, decodeMessage, encodeInstructions, encodeMessage, encodePin, encodeTitle } from "../codec";
 import { KIND_KEYRING, createKeyring, type HistorySigner } from "../keyring";
 import { FORGET_KEY, HistoryService, SYNC_KEY } from "../service";
 import { memoryLog, person } from "./fakes";
@@ -633,6 +633,32 @@ describe("HistoryService: sync", () => {
     net.publishElsewhere(R2, encodePin("c1", false, who.pubkey, NOW + 120, k.keys));
     await until(() => history.getConversations()[0]?.pinned === undefined);
     expect(history.getConversations()[0].title).toBe("Trip plan");
+  });
+
+  it("keeps the person's instructions for every device of the key, the newest written, through Delete all chats", async () => {
+    const net = network();
+    const who = person();
+    const k = await keyringOn(net, who);
+    const phone = device({ net, who });
+    phone.history.start();
+    await ready(phone.history);
+    await phone.history.save("c1", ask("hello"));
+    await phone.history.setInstructions("  Answer like a pirate.\n");
+    expect(phone.history.instructions()).toBe("Answer like a pirate.");
+    const { history } = device({ net, who });
+    history.start();
+    await until(() => history.instructions() === "Answer like a pirate.");
+
+    net.publishElsewhere(R2, encodeInstructions("Answer in French.", who.pubkey, NOW + 60, k.keys));
+    await until(() => phone.history.instructions() === "Answer in French.");
+    // an older copy that arrives late changes nothing
+    net.publishElsewhere(R2, encodeInstructions("Be brief.", who.pubkey, NOW + 30, k.keys));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(phone.history.instructions()).toBe("Answer in French.");
+
+    await phone.history.forgetHere();
+    expect(phone.history.getConversations()).toEqual([]);
+    expect(phone.history.instructions()).toBe("Answer in French.");
   });
 
   it("stops taking messages from relays once sync is turned off, and takes them again once on", async () => {

@@ -1,5 +1,5 @@
 import type { Conversation } from "@/types/chat";
-import type { Entry, Pin, Stored, Title } from "./codec";
+import type { Entry, Instructions, Pin, Stored, Title } from "./codec";
 import { buildThread, byTime, titleOf, type ThreadSlot } from "./thread";
 
 interface Record {
@@ -21,12 +21,13 @@ export class HistoryStore {
   private pins = new Map<string, Map<string, Pin>>();
   // a title's or a pin's event id → its conversation, for a delete
   private markIn = new Map<string, string>();
+  private told: Instructions | undefined;
   private list: Conversation[] | undefined;
 
   constructor(private onChange: () => void) {}
 
   /** Events arrive in bursts and in any order: one change per burst. */
-  ingest(entries: Entry[], titles: Title[] = [], pins: Pin[] = []): void {
+  ingest(entries: Entry[], titles: Title[] = [], pins: Pin[] = [], told: Instructions[] = []): void {
     for (const { conversationId, message } of entries) {
       let record = this.records.get(conversationId);
       if (!record) {
@@ -45,8 +46,12 @@ export class HistoryStore {
     };
     titles.forEach((t) => mark(this.titles, t));
     pins.forEach((p) => mark(this.pins, p));
-    if (entries.length > 0 || titles.length > 0 || pins.length > 0) this.onChange();
+    const before = this.told;
+    for (const t of told) if (newer(t, this.told)) this.told = t;
+    if (entries.length > 0 || titles.length > 0 || pins.length > 0 || this.told !== before) this.onChange();
   }
+
+  instructions = (): Instructions | undefined => this.told;
 
   namedAt(conversationId: string): number | undefined {
     return newest(this.titles.get(conversationId))?.createdAt;
@@ -146,11 +151,13 @@ export class HistoryStore {
   }
 }
 
-const newest = <T extends { createdAt: number; eventId: string }>(marks: Map<string, T> | undefined): T | undefined => {
+type Mark = { createdAt: number; eventId: string };
+const newer = (t: Mark, than: Mark | undefined) =>
+  !than || t.createdAt > than.createdAt || (t.createdAt === than.createdAt && t.eventId > than.eventId);
+
+const newest = <T extends Mark>(marks: Map<string, T> | undefined): T | undefined => {
   let pick: T | undefined;
-  for (const t of marks?.values() ?? []) {
-    if (!pick || t.createdAt > pick.createdAt || (t.createdAt === pick.createdAt && t.eventId > pick.eventId)) pick = t;
-  }
+  for (const t of marks?.values() ?? []) if (newer(t, pick)) pick = t;
   return pick;
 };
 

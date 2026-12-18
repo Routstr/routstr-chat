@@ -12,6 +12,7 @@ export type ComposerFace = "write" | "pay" | "auth" | "who" | "keep";
 export type RailSide = "chats" | "wallet";
 export type SettingsSection =
   | "look"
+  | "instructions"
   | "account"
   | "wallet"
   | "models"

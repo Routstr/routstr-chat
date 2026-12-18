@@ -59,6 +59,14 @@ export function useForgetSetting(): [boolean, (on: boolean) => void] {
   return [on, (next) => history?.setForgetting(next)];
 }
 
+/** What the person asks every model to follow, on every device of the key
+ *  (empty, and cannot be set, with none signed in). */
+export function useInstructions(): [string, (text: string) => Promise<void> | undefined] {
+  const history = useHistory();
+  const text = useHistoryValue((h) => h.instructions(), "");
+  return [text, (next) => history?.setInstructions(next)];
+}
+
 /** The account's history keys, for encrypted files on Blossom. */
 export const useHistoryKeys = (): PnsKeys | undefined =>
   useHistoryValue((history) => history.writingKeys(), undefined);

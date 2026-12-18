@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalogService } from "@/features/catalog/view";
 import { pricedRequest, questionOf, useBusy, useHeldCredit, useKeyCredit, useReturning } from "@/features/chat/view";
-import { useThread } from "@/features/history/view";
+import { useInstructions, useThread } from "@/features/history/view";
 import { useNodePays, type RemoteNode } from "@/features/node/view";
 import { promptTokensOf, replyCap, topUpFor } from "@/features/payments/view";
 import { useWallet } from "@/features/wallet/view";
@@ -139,10 +139,11 @@ export function usePayableFor(question: Message["content"]) {
   const { rooms } = useListed();
   const [picture] = usePicture();
   const slots = useThread(useOpenChat().id);
+  const [instructions] = useInstructions();
   const request = useMemo(() => {
     const branch = (slots ?? []).map((s) => s.displayed);
     const priced = (images: boolean) => {
-      const messages = pricedRequest(branch, question, images);
+      const messages = pricedRequest(branch, question, images, instructions);
       // counted once, and only for a model whose room allows a cap
       let tokens: number | undefined;
       return { messages, tokens: () => (tokens ??= messages ? promptTokensOf(messages) : 0) };
@@ -150,7 +151,7 @@ export function usePayableFor(question: Message["content"]) {
     // the question's own pictures, which a picture model works from
     const pictures = Array.isArray(question) ? question.filter((part) => part.type === "image_url") : [];
     return { sees: priced(true), reads: priced(false), pictures };
-  }, [slots, question]);
+  }, [slots, question, instructions]);
   const need = useCallback(
     (model: Model) => {
       const { messages, tokens } = textOnly(model) ? request.reads : request.sees;

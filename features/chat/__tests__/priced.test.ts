@@ -119,7 +119,6 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
     };
     const chat: Message[] = [
       { role: "user", content: "hello" },
-      { role: "system", content: "Keep replies short." },
       { role: "assistant", content: "Hi, how can I help?" },
     ];
     // the body fetchAIResponse builds and sends, caught at the transport
@@ -130,6 +129,7 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
         baseUrl: "https://provider.example/",
         mintUrl: "https://mint.example/",
         messageHistory: [
+          { role: "system", content: "Answer like a pirate." },
           ...chat,
           { role: "user", content: "and now?" },
         ] as never,
@@ -155,8 +155,9 @@ describe("pricedRequest: the request a send would make, as the SDK prices it", (
     const pm = new ProviderManager({} as never);
     const catalog = new CatalogService({ providerManager: pm, lists: [] } as never);
 
+    expect(sent!.messages[0]).toEqual({ role: "system", content: "Answer like a pirate." });
     expect(
-      catalog.need(openai as never, pricedRequest(chat, "and now?", true))
+      catalog.need(openai as never, pricedRequest(chat, "and now?", true, "Answer like a pirate."))
     ).toBe(
       pm.getRequiredSatsForModel(
         openai as never,

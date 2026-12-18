@@ -8,6 +8,7 @@ import type {
   StoredMessage,
 } from "./ports";
 import type { ReplyCosts } from "./costs";
+import { instructed } from "./question";
 import { RequestRun, type Transport } from "./run";
 
 const ROOT_ID = "0".repeat(64);
@@ -265,7 +266,9 @@ export class ChatService {
   private transport(history: Message[], model: ChatModel): Transport {
     return async (callbacks, signal) => {
       // a picture is made from the question alone: its words and its pictures
-      const asked = model.picture ? history.slice(-1) : history;
+      const asked = model.picture
+        ? history.slice(-1)
+        : [...instructed(this.deps.history.instructions()), ...history];
       const sent =
         model.images === false
           ? withoutImages(asked, callbacks.onWarning)

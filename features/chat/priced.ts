@@ -1,4 +1,5 @@
 import type { Message } from "@/types/chat";
+import { instructed } from "./question";
 
 /* The request a send would make, in the shape the SDK prices it: the chat's
    branch and the question, each message on its own, as attachments.forRequest
@@ -58,15 +59,18 @@ function pricedContent(
   return parts.length ? parts : "";
 }
 
-/** Price every message in the branch as the SDK sends it, leaving pictures
- *  out for text-only models. Null when a saved file's size is unknown. */
+/** The messages a send of `question` after `branch` would carry, the
+ *  person's instructions first; `images` false for a model that reads text
+ *  only (its pictures are left out). Null when a saved file's size is unknown. */
 export function pricedRequest(
   branch: Message[],
   question: Message["content"],
-  images: boolean
+  images: boolean,
+  instructions = ""
 ): unknown[] | null {
   const messages: unknown[] = [];
   for (const { role, content } of [
+    ...instructed(instructions),
     ...branch,
     { role: "user", content: question },
   ]) {

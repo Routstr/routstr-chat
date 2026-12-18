@@ -5,7 +5,7 @@ import { nip19 } from "nostr-tools";
 import { useObservableState } from "applesauce-react/hooks";
 import { useExportedKeys } from "@/features/keys/view";
 import { useAccountManager } from "@/features/session/view";
-import { useSyncSetting } from "@/features/history/view";
+import { useInstructions, useSyncSetting } from "@/features/history/view";
 import { useSdkUsageHistory } from "@/features/wallet/hooks/useSdkUsageHistory";
 import { useNode } from "@/features/node/view";
 import { useBitcoinConnectStatus } from "@/hooks/useBitcoinConnect";
@@ -17,6 +17,7 @@ import { tokenMs } from "../motion";
 import { satUnit, sats } from "../format";
 import { Roll, ToastHost, n0, plural, reducedMotion, short } from "./parts";
 import Look from "./Look";
+import Instructions from "./Instructions";
 import Account from "./Account";
 import Sync from "./Sync";
 import Node from "./Node";
@@ -40,6 +41,7 @@ const phoneNow = () => typeof window !== "undefined" && window.matchMedia("(max-
 type Sec = { id: SettingsSection; name: string; title?: string; icon: IconName; line: string };
 export const SECTIONS: (Sec | null)[] = [
   { id: "look", name: "Look", icon: "moon", line: "The room, and whether it follows your system." },
+  { id: "instructions", name: "Instructions", icon: "edit", line: "How every model should answer you." },
   { id: "account", name: "Account", icon: "user", line: "Your key, its backup, and signing out." },
   null,
   { id: "wallet", name: "Payments", icon: "wallet", line: "Your balance, how replies are paid, and your mints." },
@@ -59,6 +61,7 @@ const secOf = (id: SettingsSection) => SECTIONS.find((s) => s?.id === id) as Sec
 // the settings whose own value is their section's figure; every other result shows none
 const ROW_VALUE: Record<string, SettingsSection> = {
   Room: "look",
+  "Your instructions": "instructions",
   "Public key": "account",
   Balance: "wallet",
   "Your API keys": "keys",
@@ -71,6 +74,7 @@ const ROW_VALUE: Record<string, SettingsSection> = {
 export const INDEX: [string, SettingsSection, string, string, string, string?][] = [
   ["Room", "look", "g-room", "theme dark light mode colour color night paper meridian overprint appearance", "The colours and backdrop of the whole app."],
   ["Follow system", "look", "r-follow", "auto automatic system dark mode light mode schedule", "Paper when your system is light, Night when it is dark."],
+  ["Your instructions", "instructions", "g-instructions", "custom instructions system prompt personalize personalise style tone answers", "Every model reads these first, in every chat."],
   ["Sign in", "account", "g-signin", "log in login sign in key nostr nsec account", "Your key is your account."],
   ["Public key", "account", "g-you", "npub identity profile copy", "Your key is your account."],
   ["Back up secret key", "account", "g-backup", "nsec private key backup export save", "Anyone with it can read your chats and spend your sats."],
@@ -130,6 +134,7 @@ function Layer({ leaving }: { leaving: boolean }) {
   const money = useMoney();
   const { node: savedNode } = useNode();
   const [chatSyncEnabled] = useSyncSetting();
+  const [instructions] = useInstructions();
   const { manager } = useAccountManager();
   const active = useObservableState(manager.active$);
   const week = useMemo(() => Date.now() - 7 * 86_400_000, []);
@@ -197,6 +202,7 @@ function Layer({ leaving }: { leaving: boolean }) {
   // a value shows only when it tells you something; defaults and "None" stay quiet
   const values: Record<SettingsSection, string> = {
     look: room.room === "auto" ? "System" : ROOMS.find((r) => r.id === room.room)?.name ?? "",
+    instructions: instructions ? "On" : "",
     account: active ? short(nip19.npubEncode(active.pubkey), 9, 4) : "Not signed in",
     wallet: money.node ? "Node pays" : `${n0(money.all)} ${satUnit(money.all)}`,
     keys: active && keysN ? plural(keysN, "key") : "",
@@ -480,6 +486,8 @@ function Layer({ leaving }: { leaving: boolean }) {
     switch (section) {
       case "look":
         return <Look />;
+      case "instructions":
+        return <Instructions />;
       case "account":
         return <Account />;
       case "wallet":

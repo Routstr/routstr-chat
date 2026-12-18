@@ -34,6 +34,10 @@ export function questionOf(
   return parts.length ? parts : "";
 }
 
+/** The person's instructions, as the system message a chat request opens with. */
+export const instructed = (instructions: string): Message[] =>
+  instructions ? [{ role: "system", content: instructions }] : [];
+
 /** A question with its words changed; its files and their text stay. */
 export function editedOf(
   content: Message["content"],

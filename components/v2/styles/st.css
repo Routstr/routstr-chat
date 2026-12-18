@@ -348,6 +348,8 @@ html[data-room="meridian"] .v2 {
 .st-in:focus-visible { background: var(--fill-2); box-shadow: var(--focus); }
 .st-in.mono { font-family: var(--f-mono); font-size: 13px; }
 .st-in[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--ink-3); }
+textarea.st-in { display: block; padding: 10px 12px; line-height: 1.5; resize: vertical; }
+.st-in:disabled { opacity: .45; background: var(--fill-1); }
 .st-num { width: 84px; text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 13px; padding: 0 10px; -moz-appearance: textfield; }
 .st-num::-webkit-inner-spin-button, .st-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .st-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 10px; }
