@@ -3,13 +3,14 @@
 import React, { useState } from "react";
 import { useObservableState } from "applesauce-react/hooks";
 import { useAccountManager } from "@/features/session/view";
-import { useInstructions } from "@/features/history/view";
+import { useHistoryLoaded, useInstructions } from "@/features/history/view";
 import { Grp } from "./parts";
 
 export default function Instructions() {
   const [saved, save] = useInstructions();
   const { manager } = useAccountManager();
   const active = useObservableState(manager.active$);
+  const loaded = useHistoryLoaded();
   // what is being written, kept once the box is left; the kept text shows otherwise
   const [draft, setDraft] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -27,7 +28,7 @@ export default function Instructions() {
         rows={4}
         placeholder="For example: Answer in plain words, the main point first. I write TypeScript. Use metric units."
         aria-label="Your instructions"
-        disabled={!active}
+        disabled={!active || !loaded}
         value={draft ?? saved}
         onChange={(e) => {
           setDraft(e.target.value);
