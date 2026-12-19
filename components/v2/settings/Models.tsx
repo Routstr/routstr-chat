@@ -14,6 +14,7 @@ import { Icon } from "../icons";
 import { shortModelName } from "../format";
 import { useModelPick } from "../pick";
 import { parseKey } from "../picker/catalog";
+import Instructions from "./Instructions";
 import {
   Btn,
   Fold,
@@ -159,6 +160,7 @@ export default function Models() {
   return (
     <>
       <Head title="Models" />
+      <Instructions />
       <Grp id="g-favs" k="Favorites">
         {!favs.length && !goneFavs.gone.size ? (
           <div className="st-emptyrow">

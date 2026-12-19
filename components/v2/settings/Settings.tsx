@@ -5,7 +5,7 @@ import { nip19 } from "nostr-tools";
 import { useObservableState } from "applesauce-react/hooks";
 import { useExportedKeys } from "@/features/keys/view";
 import { useAccountManager } from "@/features/session/view";
-import { useInstructions, useSyncSetting } from "@/features/history/view";
+import { useSyncSetting } from "@/features/history/view";
 import { useSdkUsageHistory } from "@/features/wallet/hooks/useSdkUsageHistory";
 import { useNode } from "@/features/node/view";
 import { useBitcoinConnectStatus } from "@/hooks/useBitcoinConnect";
@@ -17,7 +17,6 @@ import { tokenMs } from "../motion";
 import { satUnit, sats } from "../format";
 import { Roll, ToastHost, n0, plural, reducedMotion, short } from "./parts";
 import Look from "./Look";
-import Instructions from "./Instructions";
 import Account from "./Account";
 import Sync from "./Sync";
 import Node from "./Node";
@@ -41,14 +40,13 @@ const phoneNow = () => typeof window !== "undefined" && window.matchMedia("(max-
 type Sec = { id: SettingsSection; name: string; title?: string; icon: IconName; line: string };
 export const SECTIONS: (Sec | null)[] = [
   { id: "look", name: "Look", icon: "moon", line: "The room, and whether it follows your system." },
-  { id: "instructions", name: "Instructions", icon: "edit", line: "How every model should answer you." },
   { id: "account", name: "Account", icon: "user", line: "Your key, its backup, and signing out." },
   null,
   { id: "wallet", name: "Payments", icon: "wallet", line: "Your balance, how replies are paid, and your mints." },
   { id: "keys", name: "API keys", icon: "key", line: "Keys that pay a provider directly." },
   { id: "history", name: "Usage", title: "Usage", icon: "coin", line: "What each reply cost, and your wallet's history." },
   null,
-  { id: "models", name: "Models", icon: "think", line: "Favorites, and which providers may answer." },
+  { id: "models", name: "Models", icon: "think", line: "Your instructions, favorites, and which providers may answer." },
   { id: "sync", name: "Sync and storage", icon: "sync", line: "Relays, and where your chats are kept." },
   { id: "node", name: "Remote node", icon: "link", line: "Let your own node pay for replies." },
   null,
@@ -61,7 +59,6 @@ const secOf = (id: SettingsSection) => SECTIONS.find((s) => s?.id === id) as Sec
 // the settings whose own value is their section's figure; every other result shows none
 const ROW_VALUE: Record<string, SettingsSection> = {
   Room: "look",
-  "Your instructions": "instructions",
   "Public key": "account",
   Balance: "wallet",
   "Your API keys": "keys",
@@ -74,7 +71,6 @@ const ROW_VALUE: Record<string, SettingsSection> = {
 export const INDEX: [string, SettingsSection, string, string, string, string?][] = [
   ["Room", "look", "g-room", "theme dark light mode colour color night paper meridian overprint appearance", "The colours and backdrop of the whole app."],
   ["Follow system", "look", "r-follow", "auto automatic system dark mode light mode schedule", "Paper when your system is light, Night when it is dark."],
-  ["Your instructions", "instructions", "g-instructions", "custom instructions system prompt personalize personalise style tone answers", "Every model reads these first, in every chat."],
   ["Sign in", "account", "g-signin", "log in login sign in key nostr nsec account", "Your key is your account."],
   ["Public key", "account", "g-you", "npub identity profile copy", "Your key is your account."],
   ["Back up secret key", "account", "g-backup", "nsec private key backup export save", "Anyone with it can read your chats and spend your sats."],
@@ -85,6 +81,7 @@ export const INDEX: [string, SettingsSection, string, string, string, string?][]
   ["Lightning wallet", "wallet", "g-lightning", "nwc nostr wallet connect alby invoice", "Connect one with Nostr Wallet Connect to pay invoices without leaving the chat."],
   ["Top up automatically", "wallet", "r-refill", "auto refill auto-refill threshold", "When your ecash runs low, your Lightning wallet pays an invoice for you."],
   ["Mints", "wallet", "g-mints", "mint ecash cashu add mint remove spent proofs", ""],
+  ["Your instructions", "models", "g-instructions", "custom instructions system prompt personalize personalise style tone answers", "Every model reads these first, in every chat."],
   ["Favorite models", "models", "g-favs", "favourites star pinned browse catalogue catalog add models", "Favorites come first in the model menu."],
   ["Providers", "models", "g-providers", "disable provider turn off routing", "Replies are routed to the providers that are on."],
   ["Your API keys", "keys", "g-keys", "api key create add top up refund delete rename key balance", "Create a key, top it up, refund it, rename it or delete it.", "refund top up rename delete create"],
@@ -134,7 +131,6 @@ function Layer({ leaving }: { leaving: boolean }) {
   const money = useMoney();
   const { node: savedNode } = useNode();
   const [chatSyncEnabled] = useSyncSetting();
-  const [instructions] = useInstructions();
   const { manager } = useAccountManager();
   const active = useObservableState(manager.active$);
   const week = useMemo(() => Date.now() - 7 * 86_400_000, []);
@@ -202,7 +198,6 @@ function Layer({ leaving }: { leaving: boolean }) {
   // a value shows only when it tells you something; defaults and "None" stay quiet
   const values: Record<SettingsSection, string> = {
     look: room.room === "auto" ? "System" : ROOMS.find((r) => r.id === room.room)?.name ?? "",
-    instructions: instructions ? "On" : "",
     account: active ? short(nip19.npubEncode(active.pubkey), 9, 4) : "Not signed in",
     wallet: money.node ? "Node pays" : `${n0(money.all)} ${satUnit(money.all)}`,
     keys: active && keysN ? plural(keysN, "key") : "",
@@ -486,8 +481,6 @@ function Layer({ leaving }: { leaving: boolean }) {
     switch (section) {
       case "look":
         return <Look />;
-      case "instructions":
-        return <Instructions />;
       case "account":
         return <Account />;
       case "wallet":

@@ -163,7 +163,7 @@ test("your instructions go first to every chat model, and every device of the ke
   const instructions = async (p: Page) => {
     await p.getByRole("button", { name: /Accounts and settings$/ }).first().click();
     await p.getByRole("menu", { name: "Accounts" }).getByRole("menuitem", { name: "Settings" }).click();
-    await p.locator("#nav-instructions").click();
+    await p.locator("#nav-models").click();
     return p.getByRole("textbox", { name: "Your instructions" });
   };
 
@@ -181,7 +181,6 @@ test("your instructions go first to every chat model, and every device of the ke
   const second = await other.newPage();
   await v2.open(second, appUrl);
   await expect(await instructions(second)).toHaveValue("Answer like a pirate.");
-  await expect(second.locator("#nav-instructions")).toContainText("On");
   await other.close();
 });
 
