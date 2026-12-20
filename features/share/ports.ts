@@ -1,7 +1,8 @@
 /** Bytes on public file servers (Blossom), found again by their SHA-256. */
 export interface Blobs {
-  /** Their hash, the servers that kept them and the key that put them there;
-   *  rejects when none did. */
+  /** Their hash, every server they went to (one whose answer was lost may
+   *  still keep them) and the key that put them there; rejects when none said
+   *  it kept them. */
   put(bytes: Uint8Array): Promise<{ hash: string; servers: string[]; key: Uint8Array }>;
   /** Undefined when no server has them, or none answered in time. */
   get(hash: string): Promise<Uint8Array | undefined>;

@@ -428,7 +428,7 @@ export function createBlobs(servers: string[]): Blobs {
       const key = generateSecretKey();
       const kept = await send(bytes as Uint8Array<ArrayBuffer>, key, servers, AbortSignal.timeout(SAVE_WAIT_MS));
       if (!kept.servers.length) throw new Error("No file server took the copy.");
-      return { ...kept, key };
+      return { hash: kept.hash, servers, key };
     },
 
     async remove(hash, key, from) {
