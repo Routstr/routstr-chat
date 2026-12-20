@@ -221,7 +221,7 @@ function Panel() {
 
       <div className="dock" data-furniture="dock" ref={dockRef}>
         <div className="slot">
-          {shared ? (
+          {shared && (ui.face === "write" || ui.face === "share") ? (
             <div className="shared-foot">
               <button className="prime" onClick={fresh}>
                 Start your own chat
