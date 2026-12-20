@@ -392,8 +392,11 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
     return () => window.removeEventListener("resize", place);
   }, [away]);
 
+  // a model tried again beside other models' answers answers in its own column
+  const tried = runs.length === 1 ? slots.find((s) => s.displayed.role === "assistant" && s.displayed._prevId === runs[0].parentId) : undefined;
+  const inColumns = !!tried && !!columnsOf(tried, runs);
   const hideStoredTail =
-    liveHere && lastSlot?.displayed.role === "assistant" && streamingText && textOf(lastSlot.displayed.content) === streamingText;
+    !inColumns && liveHere && lastSlot?.displayed.role === "assistant" && streamingText && textOf(lastSlot.displayed.content) === streamingText;
   // a question asked of several models: its answers stay in their columns until the last is in,
   // and the columns stay when none of them gave an answer, each with why and another try
   const together = runs.length > 1 && (liveHere || runs[0].parentId === lastSlot?.displayed._eventId);
@@ -452,7 +455,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             if (columns)
               return (
                 <Together key={key} depth={depth} columns={columns.map(priced)} lit={key} live={false} isLast={isLast} busy={liveHere}
-                  prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onRetry={onRetry} onRetryWith={onRetryWith} />
+                  prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
               );
             if (DECLINED.test(textOf(msg.content)))
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
@@ -462,7 +465,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             );
           })
         )}
-        {!liveHere && notes.length > 0 && !stoppedAnswer && (
+        {!liveHere && notes.length > 0 && !stoppedAnswer && !inColumns && (
           <Trouble msgs={notes} index={slots.length} isLast label={modelName(selectedModel?.id)} model={fullName(selectedModel?.id)} onEdit={setEditing} />
         )}
         {together ? (
@@ -480,8 +483,9 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             onShow={() => {}}
             onRetry={onRetry}
             onRetryWith={onRetryWith}
+            onEdit={setEditing}
           />
-        ) : liveHere && (
+        ) : liveHere && !inColumns && (
           <Live
             key={userKey ?? "live"}
             run={runs[0]}

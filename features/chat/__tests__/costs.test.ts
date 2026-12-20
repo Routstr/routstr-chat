@@ -10,9 +10,10 @@ describe("ReplyCosts", () => {
     const lookup = price(3.2);
     const costs = new ReplyCosts(storage, "sats_spent_by_event:alice", lookup);
 
-    await costs.record("reply-1", "req-1");
+    await costs.record("reply-1", "req-1", 5_000);
 
-    expect(lookup).toHaveBeenCalledWith("req-1");
+    // looked up as far back as the request was sent: a slower model may have held the payment
+    expect(lookup).toHaveBeenCalledWith("req-1", 5_000);
     expect(costs.getSnapshot()).toEqual({ "reply-1": 3.2 });
     expect(JSON.parse(storage.getItem("sats_spent_by_event:alice")!)).toEqual({
       "reply-1": 3.2,

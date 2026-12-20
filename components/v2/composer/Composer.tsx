@@ -674,8 +674,8 @@ export default function Composer({ centred }: { centred: boolean }) {
                 </span>
                 <span className="model-n" key={`n-${selectedModel?.id}`} data-in={arrive ? "" : undefined}>
                   {name}
-                  {others.length > 0 && <span className="model-plus"> +{others.length}</span>}
                 </span>
+                {others.length > 0 && <span className="model-plus">+{others.length}</span>}
                 <Icon name="down" className="chev" />
               </button>
               {routeTip && <span className="tip tip-chip">{routeTip}</span>}

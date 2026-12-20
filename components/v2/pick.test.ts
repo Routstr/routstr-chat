@@ -68,7 +68,7 @@ describe("ModelPick: main's keys", () => {
   it("still works when storage is blocked", () => {
     const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
     const pick = new ModelPick(blocked);
-    expect(pick.getSnapshot()).toEqual({ chosen: null, link: null, configured: [], pins: {} });
+    expect(pick.getSnapshot()).toEqual({ chosen: null, link: null, configured: [], pins: {}, also: [] });
     pick.choose({ id: "gpt-5" });
     expect(pick.getSnapshot().chosen).toEqual({ id: "gpt-5" });
   });

@@ -31,7 +31,8 @@ test("another model for an answer: the picker opens for it and the model chosen 
   await v2.open(page, appUrl);
   await seedKitProvider(page, kit.coreUrl, "kit-cheap");
   await v2.fund(page, appUrl, await kit.mintToken(300));
-  await v2.send(page, "[kit:usage=10,10] hello kit");
+  // no directive: the upstream's queue decides how a try of it goes
+  await v2.send(page, "hello kit");
   await v2.waitReplyText(page, "Echo: hello kit");
   await v2.waitIdle(page);
 
@@ -46,13 +47,27 @@ test("another model for an answer: the picker opens for it and the model chosen 
   await expect(page.locator(".rd-together .rd-col")).toHaveCount(2);
   await expect(page.locator(".rd-col[data-lit] .rd-model")).toHaveText("kit echo");
 
+  // tried again in its column and failing, a model says so there, and tried again from there it is
+  // asked again: never the model in use, with the other's answer
+  const echo = page.locator(".rd-col").filter({ has: page.locator(".rd-model", { hasText: "kit echo" }) });
+  await kit.upstream.queue({ fail: 502 }, { fail: 502 });
+  await echo.locator("article").getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(echo.locator(".rd-sys")).toBeVisible({ timeout: 20_000 });
+  await v2.waitIdle(page);
+  await echo.locator(".rd-sys").getByRole("button", { name: "Try again" }).click();
+  await expect.poll(async () => (await kit.upstream.requests()).map((r) => r.model)).toEqual(["kit-cheap", "kit-echo", "kit-echo", "kit-echo"]);
+  await v2.waitIdle(page);
+  await expect(echo.locator(".rd-sys")).toBeVisible();
+  await expect(page.locator(".rd-together .rd-col")).toHaveCount(2);
+  await expect(page.locator(".thread-in > .rd-sys")).toHaveCount(0);
+
   // opened from the composer, the picker only changes the model
   await page.getByRole("main").getByRole("button", { name: /^Model: / }).click();
   await expect(picker.getByPlaceholder("Search models or makers")).toBeVisible();
   await picker.getByRole("option", { name: /Kit Cheap/ }).click();
   await expect(picker).toHaveCount(0);
   await page.waitForTimeout(1000);
-  expect((await kit.upstream.requests()).length).toBe(2);
+  expect((await kit.upstream.requests()).length).toBe(4);
 });
 
 test("Deals: a model a node sells far below its list price is listed there with how clever it is, best deal first, without touching the other lists' sort", async ({

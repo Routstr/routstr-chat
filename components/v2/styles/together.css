@@ -32,7 +32,6 @@
 @media (hover: hover) { .rd-go:hover { background: var(--fill-1); color: var(--ink); } }
 
 /* a model that gave no answer */
-.rd-failed-t { margin: 0; font-family: var(--f-ui); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 
 /* the names of the models: only where the columns do not fit */
 .rd-tabs { display: none; }

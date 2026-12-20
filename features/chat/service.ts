@@ -245,6 +245,7 @@ export class ChatService {
     history: Message[],
     parentId: string
   ): Turn {
+    const sent = Date.now();
     const runs = models.map((model) => new RequestRun(parentId, model.id));
     if (claim.signal.aborted) runs.forEach((run) => run.stop());
     this.runs.set(conversationId, runs);
@@ -272,14 +273,15 @@ export class ChatService {
       this.open.delete(turn);
       this.notify();
     });
-    // the usage log has the real cost once the payment settled
+    // the usage log has the real cost once the payment settled, which waits
+    // for the slowest model
     runs.forEach((run, i) => {
       void Promise.all([settled, replies[i]])
         .then(([, saved]) => {
           const { requestId, sats } = run.getSnapshot();
           if (saved && sats !== undefined) return this.deps.costs.set(saved._eventId, sats);
           if (saved && requestId) {
-            return this.deps.costs.record(saved._eventId, requestId);
+            return this.deps.costs.record(saved._eventId, requestId, sent);
           }
         })
         .catch((error) =>

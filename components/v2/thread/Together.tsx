@@ -7,6 +7,8 @@ import { Answer } from "./answer/Answer";
 import type { Go } from "./atoms/helpers";
 import { Icon } from "../icons";
 import Live from "./Live";
+import Trouble from "./Trouble";
+import { notesOf } from "./useNotes";
 
 /* One question asked of several models at once: their answers side by side,
    a column each, and the one the chat goes on from lit. On a phone they show
@@ -26,11 +28,11 @@ export interface Column {
 
 const noFold = () => {};
 
-/** An answer's place as columns: one for each model that answered it, when
- *  two to MOST_MODELS did, or the turn asking several is this one (a model
- *  that failed keeps its column). Null: it shows as one answer. */
+/** An answer's place as columns: one for each model that answered it or is
+ *  asked it now, when two to MOST_MODELS are (a model that failed keeps its
+ *  column). Null: it shows as one answer. */
 export function columnsOf(slot: ThreadSlot, runs: readonly RequestRun[]): Column[] | null {
-  const turn = runs.length > 1 && runs[0].parentId === slot.displayed._prevId ? runs : [];
+  const turn = runs[0]?.parentId === slot.displayed._prevId ? runs : [];
   const models = [...new Set([...turn.map((r) => r.model ?? ""), ...slot.versions.map((v) => v._modelId ?? "")])];
   if (models.length < 2 || models.length > MOST_MODELS) return null;
   return models.map((model) => {
@@ -55,6 +57,7 @@ export function Together({
   onShow,
   onRetry,
   onRetryWith,
+  onEdit,
 }: {
   depth: number;
   columns: Column[];
@@ -72,6 +75,7 @@ export function Together({
   onShow: (key: string) => void;
   onRetry: (index: number, model: string) => void;
   onRetryWith: (index: number) => void;
+  onEdit: (index: number) => void;
 }) {
   // where they show one at a time: the one you tap, else the one the chat goes on from
   const [seen, setSeen] = useState<number | null>(null);
@@ -104,9 +108,7 @@ export function Together({
         const glow = !live && i === litAt;
         return (
           <div key={c.model} className="rd-col" data-on={on ? "" : undefined} data-lit={glow ? "" : undefined}>
-            {live && c.run ? (
-              <LiveColumn run={c.run} label={nameOf(c.model)} prompt={prompt} />
-            ) : c.shown ? (
+            {c.shown && (
               <>
                 <Answer
                   msg={c.shown}
@@ -129,8 +131,10 @@ export function Together({
                   </button>
                 )}
               </>
-            ) : (
-              c.run && <Failed run={c.run} label={nameOf(c.model)} canRetry={!busy} onRetry={() => onRetry(depth, c.model)} />
+            )}
+            {c.run && (
+              <LiveColumn run={c.run} depth={depth} label={nameOf(c.model)} full={fullOf(c.model)} prompt={prompt} stored={!live} over={!busy}
+                onRetry={() => onRetry(depth, c.model)} onEdit={onEdit} />
             )}
           </div>
         );
@@ -139,31 +143,19 @@ export function Together({
   );
 }
 
-/** A model still answering, or done and waiting for the others. */
-function LiveColumn({ run, label, prompt }: { run: RequestRun; label: string; prompt: string }) {
+/** A model still answering, done and waiting for the others, or, once the
+ *  turn is `over`, one whose answer was not kept: why, as a turn says it, and
+ *  another try of this model. Under a `stored` answer, as a try again of it,
+ *  until its own answer is kept. */
+function LiveColumn({ run, depth, label, full, prompt, stored, over, onRetry, onEdit }: {
+  run: RequestRun; depth: number; label: string; full: string; prompt: string; stored: boolean; over: boolean; onRetry: () => void; onEdit: (index: number) => void;
+}) {
   const snapshot = useRunOf(run);
-  if (snapshot?.phase === "failed") return <Failed run={run} label={label} canRetry={false} onRetry={noFold} />;
+  if (stored && snapshot?.message?._eventId) return null;
+  if (snapshot && (snapshot.phase === "failed" || (over && !snapshot.message?._eventId))) {
+    const said = notesOf([snapshot]);
+    const msgs = said.length ? said : [{ role: "system" as const, content: snapshot.error ?? "No answer came." }];
+    return <Trouble msgs={msgs} index={depth} isLast={over} label={label} model={full} onEdit={onEdit} onRetry={onRetry} />;
+  }
   return <Live run={run} label={label} prompt={prompt} makesImages={false} onFold={noFold} />;
-}
-
-/** A model that gave no answer: why, and another try. */
-function Failed({ run, label, canRetry, onRetry }: { run: RequestRun; label: string; canRetry: boolean; onRetry: () => void }) {
-  const snapshot = useRunOf(run);
-  return (
-    <article className={`rd-msg rd-ai rd-failed${canRetry ? " is-last" : ""}`} aria-label={label}>
-      <div className="rd-who" aria-hidden="true">
-        <span className="rd-who-n">{label}</span>
-      </div>
-      <div className="rd-body">
-        <p className="rd-failed-t" role="status">{snapshot?.error ?? "No answer came."}</p>
-        <div className="rd-strip">
-          <div className="rd-tools">
-            <button type="button" className="rd-tool" onClick={onRetry} disabled={!canRetry} aria-label="Try again" data-tip="Try again">
-              <Icon name="retry" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </article>
-  );
 }

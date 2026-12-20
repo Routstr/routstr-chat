@@ -13,7 +13,7 @@ export class ReplyCosts {
   constructor(
     private storage: KeyValueStorage,
     private key: string,
-    private lookup: (requestId: string) => Promise<number | undefined>
+    private lookup: (requestId: string, since?: number) => Promise<number | undefined>
   ) {
     this.map = this.read();
   }
@@ -25,8 +25,9 @@ export class ReplyCosts {
 
   getSnapshot = (): Record<string, number> => this.map;
 
-  async record(replyId: string, requestId: string): Promise<void> {
-    const sats = await this.lookup(requestId);
+  /** `since`: when the request was sent, if longer ago than a minute may be. */
+  async record(replyId: string, requestId: string, since?: number): Promise<void> {
+    const sats = await this.lookup(requestId, since);
     if (sats !== undefined) this.set(replyId, sats);
   }
 

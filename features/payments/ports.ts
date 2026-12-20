@@ -105,8 +105,9 @@ export interface Sdk {
   /** The shared managers once their cache holds models, so the SDK routes
    *  from it instead of discovering first; undefined on a cold start. */
   warm(): Pick<FetchOptions, "modelManager" | "providerManager"> | undefined;
-  /** A settled request's cost in sats, from the usage log. */
-  cost(requestId: string): Promise<number | undefined>;
+  /** A settled request's cost in sats, from the usage log: logged in the
+   *  last minute, or since `since` (ms). */
+  cost(requestId: string, since?: number): Promise<number | undefined>;
   /** Makes sure the node's models are cached: node mode routes only from it. */
   ensureNode(url: string): Promise<void>;
   torMode(): boolean;

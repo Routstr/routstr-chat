@@ -604,7 +604,7 @@ describe("ChatService: what a reply cost", () => {
     await turn.settled;
     await flush();
 
-    expect(costs.record).toHaveBeenCalledWith(saved!._eventId, "req-7");
+    expect(costs.record).toHaveBeenCalledWith(saved!._eventId, "req-7", expect.any(Number));
   });
 
   it("records nothing for a turn without a saved answer", async () => {

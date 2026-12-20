@@ -76,14 +76,15 @@ export function useChoose({
     [pick]
   );
 
+  // the provider a row goes to as picked: the one its details chose, its own, or the one the list keeps to
+  const pinOf = useCallback(
+    (r: Row) => (draft?.id === r.model.id ? draft.host : r.pin ?? (only && cat.routesOf(r.model.id).some((x) => x.base === only) ? only : null)),
+    [draft, only, cat]
+  );
+
   const choose = useCallback(
     (r: Row, host?: string | null) => {
-      const pin =
-        host !== undefined
-          ? host
-          : draft?.id === r.model.id
-            ? draft.host
-            : r.pin ?? (only && cat.routesOf(r.model.id).some((x) => x.base === only) ? only : null);
+      const pin = host !== undefined ? host : pinOf(r);
       const route = cat.routeFor(r, pin);
       const fits = cat.fits(route);
       // opened to ask an answer again: it is asked with this model once the model is in use
@@ -108,7 +109,7 @@ export function useChoose({
       }
       say(again ? `${name} chosen, answering again` : `${name} chosen${pin ? ` on ${route.host}` : ""}, about ${fmt(cat.cost(route.model))} sats a message`);
     },
-    [commit, cat, only, say, onClose, draft, ui, phone, openChat, setAnswerAgain]
+    [commit, cat, pinOf, say, onClose, draft, ui, phone, openChat, setAnswerAgain]
   );
 
   const toggleStar = useCallback(
@@ -130,10 +131,11 @@ export function useChoose({
       const was = alsoOf(r);
       if (was === undefined) return;
       if (!was && asking.length >= MOST_MODELS - 1) return say(`Up to ${MOST_MODELS} models at once`);
-      pick.alsoAsk(r.pin ? { id: r.model.id, provider: r.pin } : { id: r.model.id }, asking);
+      const pin = pinOf(r);
+      pick.alsoAsk(pin ? { id: r.model.id, provider: pin } : { id: r.model.id }, asking);
       say(was ? `${name} no longer asked` : `${name} asked too`);
     },
-    [pick, asking, alsoOf, say]
+    [pick, asking, alsoOf, pinOf, say]
   );
 
   const fund = useCallback(() => {

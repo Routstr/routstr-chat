@@ -94,8 +94,8 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
     return { urls, sats: cost !== null ? Number(cost) / 1000 : spent || undefined };
   };
   // by request id alone: the log keeps the canonical model id, not the one picked
-  const cost: Sdk["cost"] = async (requestId) =>
-    (await usageTrackingDriver.list({ after: Date.now() - 60_000 })).find(
+  const cost: Sdk["cost"] = async (requestId, since = Date.now() - 60_000) =>
+    (await usageTrackingDriver.list({ after: since })).find(
       (entry) => entry.id === requestId
     )?.satsCost;
   const modelManager = new ModelManager(discoveryAdapter, {

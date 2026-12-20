@@ -63,6 +63,7 @@ export default function Trouble({
   label,
   model,
   onEdit,
+  onRetry,
 }: {
   msgs: Message[];
   index: number;
@@ -71,6 +72,8 @@ export default function Trouble({
   model: string;
   /** Opens one of your messages for editing. */
   onEdit: (index: number) => void;
+  /** Asks again; by default the model in use answers it at `index`. */
+  onRetry?: () => void;
 }) {
   const { id: activeConversationId } = useOpenChat();
   const asking = useAsking(activeConversationId);
@@ -89,7 +92,8 @@ export default function Trouble({
   // from the keyboard, the focus lands in the composer, not on the page body
   const tryAgain = (e: React.MouseEvent<HTMLButtonElement>) => {
     const keys = e.currentTarget.matches(":focus-visible");
-    retry(index);
+    if (onRetry) onRetry();
+    else retry(index);
     if (keys) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true }));
   };
   // with a turn to ask again, the model chosen answers it at once
