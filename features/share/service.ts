@@ -29,10 +29,22 @@ const Chat = z.object({
 });
 export type SharedChat = z.infer<typeof Chat>;
 
-/** Only the words: files open with the account's keys alone, and the text read
- *  out of a PDF (hidden) was never on screen. */
+const PICTURE = /!\[[^\]]*\]\(data:image\/[^)]*\)/gi;
+const unpictured = (text = "") => {
+  const left = text.replace(PICTURE, "");
+  return left.trim() ? left : "";
+};
+
+/** Only the words: files open with the account's keys alone, a picture some
+ *  image models write into their words (a data: link) stays out with them, and
+ *  the text read out of a PDF (hidden) was never on screen. */
 const wordsOf = (content: Message["content"]) =>
-  typeof content === "string" ? content : content.filter((part) => part.type === "text" && !part.hidden);
+  typeof content === "string"
+    ? unpictured(content)
+    : content.flatMap((part) => {
+        const text = part.type === "text" && !part.hidden ? unpictured(part.text) : "";
+        return text ? [{ ...part, text }] : [];
+      });
 
 /** Whether a link would hold anything: a chat of pictures alone would be empty. */
 export const hasWords = (messages: Message[]) => messages.some((m) => wordsOf(m.content).length > 0);
