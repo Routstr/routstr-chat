@@ -92,6 +92,7 @@ export const INDEX: [string, SettingsSection, string, string, string, string?][]
   ["Files", "sync", "g-files", "blossom images uploads servers", "Files you attach are uploaded here, so your other devices can open them."],
   ["Requests", "history", "g-req", "usage logs tokens cost history stats", "Every request and every payment, kept only in this browser."],
   ["Wallet activity", "history", "g-act", "transactions received sent spent pending token", ""],
+  ["Shared links", "history", "g-shared", "share link links public stop sharing unshare", "Chats you shared by link. Stop sharing deletes the copy from the file servers."],
   ["Clear the usage log", "history", "r-clrlog", "clear requests usage log", "Removes the list of requests. Chats and sats stay."],
   ["Delete all chats", "history", "r-delchats", "clear conversations erase history", "Removes every chat from this device."],
   ["Clear payment records", "history", "r-clrpay", "clear transactions", "Removes the activity list. Your sats are not touched."],

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useConversations, useThread } from "@/features/history/view";
+import { useConversations, useHistory, useThread } from "@/features/history/view";
 import { hasWords, linkTo, useShare } from "@/features/share/view";
 import { useOpenChat } from "../../openChat";
 import { useUi } from "../../ui";
@@ -13,6 +13,7 @@ import { Swap, Warn, phoneNow } from "./bits";
 export default function ShareChat({ say }: { say: (t: string) => void }) {
   const ui = useUi();
   const share = useShare();
+  const history = useHistory();
   const { id } = useOpenChat();
   const messages = useThread(id)?.map((s) => s.displayed) ?? [];
   const empty = !hasWords(messages);
@@ -25,12 +26,15 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
   const { copied, copy } = useCopy(say);
 
   const make = async () => {
-    if (!share || empty || making) return;
+    if (!share || !history || empty || making) return;
     setMaking(true);
     setFailed(false);
     try {
-      const code = await share.share(title, messages);
-      setMade({ chat: id, link: linkTo(window.location.origin + window.location.pathname, code) });
+      const { hash, code, servers, deleteKey } = await share.share(title, messages);
+      const link = linkTo(window.location.origin + window.location.pathname, code);
+      // listed in Settings, where it can be stopped from any device
+      await history.keepShare(hash, { link, title, deleteKey, servers });
+      setMade({ chat: id, link });
       say("Link ready");
     } catch (error) {
       console.warn("Could not share the chat:", error);
@@ -44,7 +48,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
     <div className="pa-view" data-view="share">
       <header className="pa-head">
         <h2 className="pa-t">Share this chat</h2>
-        <p className="pa-sub">Anyone with the link can read it, as it is now. Pictures and files stay with&nbsp;you.</p>
+        <p className="pa-sub">Anyone with the link can read it, as it is now, until you stop sharing it in Settings. Pictures and files stay with&nbsp;you.</p>
       </header>
       <div className="pa-mid">
         {link && <p className="pa-secret">{link}</p>}
@@ -52,7 +56,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
         {failed && (
           <p className="pa-hint" data-tone="warn">
             <Warn />
-            <span>No file server took the copy. Try again in a moment.</span>
+            <span>The link could not be made. Try again in a moment.</span>
           </p>
         )}
         <div className="pa-acts">

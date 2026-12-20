@@ -661,6 +661,38 @@ describe("HistoryService: sync", () => {
     expect(phone.history.instructions()).toBe("Answer in French.");
   });
 
+  it("lists a shared link on every device and after a reload, until it is stopped", async () => {
+    const net = network();
+    const who = person();
+    await keyringOn(net, who);
+    const laptop = device({ net, who });
+    laptop.history.start();
+    await ready(laptop.history);
+    const hash = "ab".repeat(32);
+    const link = { link: "https://chat.example/#share=ab", title: "Trip plan", deleteKey: "11".repeat(32), servers: ["https://a.example"] };
+    await laptop.history.save("c1", ask("hello"));
+    await laptop.history.keepShare(hash, link);
+    // Delete all chats keeps it, so it can still be stopped
+    await laptop.history.forgetHere();
+    expect(laptop.history.getShares()).toHaveLength(1);
+    const reloaded = device({ net, who, log: laptop.log, storage: laptop.storage });
+    reloaded.history.start();
+    await until(() => reloaded.history.getShares()[0]?.title === "Trip plan");
+    const phone = device({ net, who });
+    phone.history.start();
+    await until(() => phone.history.getShares().length === 1);
+    expect(phone.history.getShares()[0]).toMatchObject({ hash, ...link, stopped: false });
+
+    vi.setSystemTime((NOW + 60) * 1000);
+    await phone.history.keepShare(hash, null);
+    expect(phone.history.getShares()).toEqual([]);
+    await until(() => reloaded.history.getShares().length === 0);
+    const again = device({ net, who, log: reloaded.log, storage: reloaded.storage });
+    again.history.start();
+    await again.history.complete;
+    expect(again.history.getShares()).toEqual([]);
+  });
+
   it("stops taking messages from relays once sync is turned off, and takes them again once on", async () => {
     const net = network();
     const who = person();

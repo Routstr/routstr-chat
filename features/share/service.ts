@@ -44,16 +44,22 @@ export const hasWords = (messages: Message[]) => messages.some((m) => wordsOf(m.
  */
 export function createShare(blobs: Blobs) {
   return {
-    /** The code a link carries, once the copy is on a server. */
-    async share(title: string, messages: Message[]): Promise<string> {
+    /** The code a link carries, once the copy is on a server, and what can
+     *  take that copy down again. */
+    async share(title: string, messages: Message[]) {
       const chat = Chat.parse({
         title,
         messages: messages.map((m) => ({ ...m, content: wordsOf(m.content) })).filter((m) => m.content.length > 0),
       });
       const key = randomBytes(16);
       const nonce = randomBytes(12);
-      const hash = await blobs.put(concatBytes(nonce, gcm(key, nonce).encrypt(utf8ToBytes(JSON.stringify(chat)))));
-      return hash + bytesToHex(key);
+      const kept = await blobs.put(concatBytes(nonce, gcm(key, nonce).encrypt(utf8ToBytes(JSON.stringify(chat)))));
+      return { hash: kept.hash, code: kept.hash + bytesToHex(key), servers: kept.servers, deleteKey: bytesToHex(kept.key) };
+    },
+
+    /** Takes a shared chat's copy down: the servers that still have it. */
+    stop(link: { hash: string; deleteKey: string; servers: string[] }): Promise<string[]> {
+      return blobs.remove(link.hash, hexToBytes(link.deleteKey), link.servers);
     },
 
     /** The chat a code names; rejects when it cannot be read. */

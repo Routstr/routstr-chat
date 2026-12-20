@@ -41,6 +41,25 @@ const MAX_LINKED_BYTES = 25 * 1024 * 1024;
 
 const trim = (server: string) => server.replace(/\/$/, "");
 
+/** Blossom's permission (BUD-01) to upload or delete one blob, signed by `signer`. */
+function authFor(verb: "upload" | "delete", hash: string, signer: Uint8Array) {
+  const now = Math.floor(Date.now() / 1000);
+  const auth = finalizeEvent(
+    {
+      kind: 24242,
+      created_at: now,
+      tags: [
+        ["t", verb],
+        ["expiration", String(now + 3600)],
+        ["x", hash],
+      ],
+      content: `Authorize ${verb} for ${hash}`,
+    },
+    signer
+  );
+  return `Nostr ${btoa(JSON.stringify(auth))}`;
+}
+
 /** Puts a blob on each server, the upload signed with `signer`: its hash, and
  *  the servers that kept it. */
 async function send(
@@ -50,27 +69,14 @@ async function send(
   signal: AbortSignal
 ) {
   const hash = bytesToHex(sha256(blob));
-  const now = Math.floor(Date.now() / 1000);
-  const auth = finalizeEvent(
-    {
-      kind: 24242,
-      created_at: now,
-      tags: [
-        ["t", "upload"],
-        ["expiration", String(now + 3600)],
-        ["x", hash],
-      ],
-      content: `Authorize upload for ${hash}`,
-    },
-    signer
-  );
+  const auth = authFor("upload", hash, signer);
   const results = await Promise.allSettled(
     servers.map(async (server) => {
       const response = await fetch(`${trim(server)}/upload`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/octet-stream",
-          Authorization: `Nostr ${btoa(JSON.stringify(auth))}`,
+          Authorization: auth,
         },
         body: blob,
         signal,
@@ -414,13 +420,33 @@ export function createFileStore(deps: {
 }
 
 /** Blobs on these servers that anyone can fetch by their hash. Each goes up
- *  signed with a key made for it, so it names no account. */
+ *  signed with a key made for it, so it names no account; that key alone can
+ *  take it down. */
 export function createBlobs(servers: string[]): Blobs {
   return {
     async put(bytes) {
-      const kept = await send(bytes as Uint8Array<ArrayBuffer>, generateSecretKey(), servers, AbortSignal.timeout(SAVE_WAIT_MS));
+      const key = generateSecretKey();
+      const kept = await send(bytes as Uint8Array<ArrayBuffer>, key, servers, AbortSignal.timeout(SAVE_WAIT_MS));
       if (!kept.servers.length) throw new Error("No file server took the copy.");
-      return kept.hash;
+      return { ...kept, key };
+    },
+
+    async remove(hash, key, from) {
+      const auth = authFor("delete", hash, key);
+      const left = await Promise.all(
+        from.map(async (server) => {
+          try {
+            await fetch(`${trim(server)}/${hash}`, { method: "DELETE", headers: { Authorization: auth }, signal: AbortSignal.timeout(CHECK_WAIT_MS) });
+            // gone only once the server stops serving it: a 404 to the delete
+            // is also its answer to a key that never owned it
+            const still = await fetch(`${trim(server)}/${hash}`, { method: "HEAD", signal: AbortSignal.timeout(CHECK_WAIT_MS) });
+            return still.status === 404 ? [] : [server];
+          } catch {
+            return [server];
+          }
+        })
+      );
+      return left.flat();
     },
 
     async get(hash) {

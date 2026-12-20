@@ -15,6 +15,7 @@ import { Icon } from "../icons";
 import { satUnit, sats, shortModelName } from "../format";
 import { tokenMs } from "../motion";
 import { Btn, Fold, Grp, Roll, Say, Seg, Sw, hostOf, n0, plural, useCopied, useToast } from "./parts";
+import SharedLinks from "./SharedLinks";
 import { pairChange } from "../wallet/bits";
 import { useOpenChat } from "../openChat";
 
@@ -555,6 +556,8 @@ export default function Usage({ view: asked }: { view?: "wallet" } = {}) {
           </Grp>
         </div>
       )}
+
+      <SharedLinks synced={synced} />
 
       <Grp id="g-clear" k="Clear">
         <div className="st-row wrap" id="r-clrlog">
