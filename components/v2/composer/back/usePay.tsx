@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSession } from "@/features/session/view";
 import { peek } from "@/features/wallet/view";
 import { useUi } from "../../ui";
-import { useMoney, usePayable } from "../../useMoney";
+import { payableTurn, useMoney, usePayable } from "../../useMoney";
 import { useChatModel } from "../../useChatModel";
 import { hostOf } from "../../picker/catalog";
 import { KEPT, useFunding } from "../../wallet/useFunding";
@@ -19,7 +19,7 @@ export type Pay = ReturnType<typeof usePay>;
 const TRY = 100;
 
 export function usePay(say: (t: string) => void) {
-  const { model: selectedModel, priced, provider } = useChatModel();
+  const { model: selectedModel, priced, provider, others } = useChatModel();
   // what the wallet must hold for the send: the SDK's own top-up, less any key's credit where it goes
   const pay = usePayable();
   const isAuthenticated = useSession().pubkey !== null;
@@ -30,7 +30,9 @@ export function usePay(say: (t: string) => void) {
   const balance = money.total;
   // what this payment can draw on: the SDK pays from one mint the provider takes
   const usable = pay.spendable(provider);
-  const need = priced ? pay.takes(priced, provider) : 0;
+  // every model asked, paid at once
+  const turn = priced ? payableTurn(pay, [{ priced, provider }, ...others]) : null;
+  const need = turn?.need ?? 0;
   // an account's first sats (nothing here and nothing held at a provider): a small try, picked for you
   const trying = !money.loading && money.all <= 0 && TRY >= need;
 
@@ -126,7 +128,7 @@ export function usePay(say: (t: string) => void) {
   // seal the card goes back to the amounts, whose head says what is still short
   const short = useRef(0);
   useEffect(() => {
-    short.current = priced && !pay.covers(priced, provider) ? Math.max(1, need - usable) : 0;
+    short.current = turn && !turn.covered ? Math.max(1, need - usable) : 0;
   });
   useEffect(() => {
     if (!landed || !holding) return;
@@ -226,7 +228,7 @@ export function usePay(say: (t: string) => void) {
                 ) : (
                   <>, but none of it is at a mint {hostOf(provider, priced)} takes</>
                 ))}
-              . This model needs <b>{fmt(need)} sats</b>{" "}to start a&nbsp;reply.
+              . {others.length ? "These models need" : "This model needs"} <b>{fmt(need)} sats</b>{" "}to start {others.length ? "their replies" : "a\u00a0reply"}.
             </>
           ),
         }

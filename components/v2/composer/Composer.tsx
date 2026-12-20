@@ -14,7 +14,7 @@ import { useChipRef, useDraft, usePicture, useUi } from "../ui";
 import { useOpenChat } from "../openChat";
 import { useSend } from "../useActions";
 import { useChatModel } from "../useChatModel";
-import { useMoney, usePayable } from "../useMoney";
+import { payableTurn, useMoney, usePayable } from "../useMoney";
 import { sats, satUnit, shortModelName, textOf } from "../format";
 import { TEXT_ONLY, useAttachments } from "./useAttachments";
 import { estimateSats, pictureSats, promptTokens, referenceSats } from "../price";
@@ -167,12 +167,7 @@ export default function Composer({ centred }: { centred: boolean }) {
   const isWalletLoading = money.loading;
   // the same rule the picker shows: what can pay at the provider the message goes to
   const payable = usePayable();
-  // every model asked is paid at once: each must fit, and so must all of them together
-  const lowBalanceWarningForModel =
-    !!priced &&
-    (!payable.covers(priced, provider) ||
-      others.some((o) => !payable.covers(o.priced, o.provider)) ||
-      (others.length > 0 && others.reduce((sum, o) => sum + payable.takes(o.priced, o.provider), payable.takes(priced, provider)) > payable.spendable()));
+  const lowBalanceWarningForModel = !!priced && !payableTurn(payable, [{ priced, provider }, ...others]).covered;
   const send = useSend();
   const field = useRef<HTMLTextAreaElement>(null);
   const island = useRef<HTMLDivElement>(null);

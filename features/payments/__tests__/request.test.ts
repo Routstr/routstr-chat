@@ -741,6 +741,13 @@ describe("createPay in node mode", () => {
     });
   });
 
+  it("words a node that cannot be reached as the node's, before any request starts", async () => {
+    const { pay, sdk } = await setup(NODE);
+    sdk.ensureNode.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await expect(pay(request, callbacks(), new AbortController().signal)).rejects.toThrow("Could not reach the node");
+  });
+
   it("words a picture's failure as the node's too", async () => {
     const { pay, sdk } = await setup(NODE);
     sdk.pictures.mockRejectedValueOnce(new Error("Insufficient balance: need 163 sats"));

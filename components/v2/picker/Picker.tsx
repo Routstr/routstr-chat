@@ -137,7 +137,7 @@ export default function Picker({
     [leadAnswers, cat.current.id, asking]
   );
   const { commit, choose, toggleStar, toggleAlso, fund, clearAll, allOn, push } = useChoose({
-    pick, asking, allOn: providersOn, cat, ui, phone, only, draft, setDraft, say, onClose, favKeys, favIds, isFavRow, setQ, setF, setOnly, input, card, setView, onDetail, onList,
+    pick, asking, alsoOf, allOn: providersOn, cat, ui, phone, only, draft, setDraft, say, onClose, favKeys, favIds, isFavRow, setQ, setF, setOnly, input, card, setView, onDetail, onList,
   });
 
   /* ── open, place, close ─────────────────────────────────────────────── */

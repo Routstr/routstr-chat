@@ -40,7 +40,12 @@ function useStart() {
       const all = [{ model, choice: chosen, priced: priced ?? model }, ...others];
       // one model of a question asked of several: the one you tried again, as the list has it
       const listed = only && models.find((m) => m.id === only);
-      const ask = !only ? all : [all.find((a) => a.model.id === only) ?? (listed ? { model: listed, choice: null, priced: listed } : all[0])];
+      const one = only && (all.find((a) => a.model.id === only) ?? (listed ? { model: listed, choice: null, priced: listed } : undefined));
+      if (only && !one) {
+        toast.error("That model is no longer listed.");
+        return false;
+      }
+      const ask = one ? [one] : all;
       try {
         await turn(account.chat, ...ask.map((a) => asked(a.model, a.choice, a.priced)));
         return true;

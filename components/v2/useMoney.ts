@@ -123,6 +123,14 @@ type Where = string | null | undefined | (() => string | undefined);
 
 export type Payable = ReturnType<typeof payable>;
 
+/** What a send to every model asked takes from the wallet, and whether it has
+ *  that: each must fit where it goes, and all of them together, paid at once. */
+export function payableTurn(pay: Payable, asked: readonly { priced: Model; provider: string | null | undefined }[]) {
+  const need = asked.reduce((sum, a) => sum + pay.takes(a.priced, a.provider), 0);
+  const covered = asked.every((a) => pay.covers(a.priced, a.provider)) && (asked.length < 2 || need <= pay.spendable());
+  return { need, covered };
+}
+
 /** `payable` for this account now, for a send of the draft in the open chat.
  *  The picker and the send both ask it, so they never disagree. */
 export function usePayable() {

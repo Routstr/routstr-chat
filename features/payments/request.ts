@@ -262,21 +262,21 @@ async function payTogether(
                 }
               : callbacks
           );
-        } catch (error) {
-          const words = error instanceof Error ? error.message : String(error);
-          const said = node ? nodeModeWords(words) : words;
+        } catch (caught) {
+          const error = node ? inNodeWords(caught) : caught;
           // the others may answer for a while yet: this one says why now
           if (requests.length > 1 && !answered && !signal.aborted) {
-            callbacks.onMessageAppend({ role: "system", content: said });
+            callbacks.onMessageAppend({ role: "system", content: error instanceof Error ? error.message : String(error) });
             return;
           }
-          if (said !== words) throw new Error(said, { cause: error });
           throw error;
         } finally {
           settled = true;
         }
       })
     );
+  } catch (error) {
+    throw node ? inNodeWords(error) : error;
   } finally {
     await Promise.allSettled(sends);
     released = true;
@@ -286,6 +286,13 @@ async function payTogether(
       release();
     }
   }
+}
+
+/** `error` as node mode says it, where its words differ. */
+function inNodeWords(error: unknown): unknown {
+  const words = error instanceof Error ? error.message : String(error);
+  const said = nodeModeWords(words);
+  return said === words ? error : new Error(said, { cause: error });
 }
 
 /** Aborts once every one of `signals` has: a wait for the lock ends only

@@ -11,6 +11,7 @@ import { MOST_MODELS } from "@/features/chat/view";
 export function useChoose({
   pick,
   asking,
+  alsoOf,
   allOn,
   cat,
   ui,
@@ -35,6 +36,8 @@ export function useChoose({
   pick: ReturnType<typeof useModelPick>;
   /** The models asked beside the one in use now. */
   asking: Choice[];
+  /** Whether a row is asked beside the one in use; undefined where it cannot be. */
+  alsoOf: (r: Row) => boolean | undefined;
   /** Turns back on every provider you turned off. */
   allOn: () => void;
   cat: Catalog;
@@ -124,12 +127,13 @@ export function useChoose({
   const toggleAlso = useCallback(
     (r: Row) => {
       const name = shortModelName(r.model.name, r.model.id);
-      const was = asking.some((c) => c.id === r.model.id);
+      const was = alsoOf(r);
+      if (was === undefined) return;
       if (!was && asking.length >= MOST_MODELS - 1) return say(`Up to ${MOST_MODELS} models at once`);
       pick.alsoAsk(r.pin ? { id: r.model.id, provider: r.pin } : { id: r.model.id }, asking);
       say(was ? `${name} no longer asked` : `${name} asked too`);
     },
-    [pick, asking, say]
+    [pick, asking, alsoOf, say]
   );
 
   const fund = useCallback(() => {
