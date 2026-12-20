@@ -4,11 +4,13 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import { useSearchParams } from "next/navigation";
 import { useConversations, useHistoryLoaded } from "@/features/history/view";
 import { useSession } from "@/features/session/view";
+import { codeIn } from "@/features/share/view";
 import { showQuery } from "./address";
 
 /* Which chat is open in this tab. Each account keeps its own: a switch opens
    that account's last chat here, or a new one. A ?chatId= link wins when the
-   page loads, and the address follows the open chat. */
+   page loads, and the address follows the open chat. A shared chat's link
+   (#share=) shows that chat over it, until one of your own opens. */
 
 export interface OpenChat {
   /** The open chat; null is a new chat not yet asked. */
@@ -21,6 +23,8 @@ export interface OpenChat {
   openNew: () => void;
   /** The open chat now, for code that runs after an await. */
   current: () => string | null;
+  /** The code of the shared chat on screen, or null. */
+  shared: string | null;
 }
 
 const OpenChatContext = createContext<OpenChat | null>(null);
@@ -78,18 +82,31 @@ export function OpenChatProvider({ initial, children }: { initial?: string | nul
     showQuery(p.toString());
   }, [id, qs, initial]);
 
+  // a shared chat's link, at load or pasted into this tab's address; once it is left, it leaves the address too
+  const [shared, setShared] = useState(() => codeIn(window.location.hash));
+  useEffect(() => {
+    const follow = () => setShared(codeIn(window.location.hash));
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  useEffect(() => {
+    if (!shared && codeIn(window.location.hash)) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [shared]);
+
   const [target, setTarget] = useState<OpenChat["target"]>(null);
   const open = useCallback((next: string, at?: string) => {
     now.current = next;
     setId(next);
+    setShared(null);
     setTarget(at ? { chat: next, message: at } : null);
   }, []);
   const reached = useCallback(() => setTarget(null), []);
   const openNew = useCallback(() => {
     now.current = null;
     setId(null);
+    setShared(null);
   }, []);
   const current = useCallback(() => now.current, []);
-  const value = useMemo(() => ({ id, open, openNew, current, target, reached }), [id, open, openNew, current, target, reached]);
+  const value = useMemo(() => ({ id, open, openNew, current, target, reached, shared }), [id, open, openNew, current, target, reached, shared]);
   return <OpenChatContext.Provider value={value}>{children}</OpenChatContext.Provider>;
 }

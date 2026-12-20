@@ -49,8 +49,9 @@ export const Answer = memo(function Answer({
   /** a model that only makes pictures answered */
   painted?: boolean;
   onVersion: Go;
-  onRetry: (index: number) => void;
-  onRetryWith: (index: number) => void;
+  /** none on a shared chat, which is read only */
+  onRetry?: (index: number) => void;
+  onRetryWith?: (index: number) => void;
 }) {
   const parsed = useMemo(() => parseContent(msg.content), [msg.content]);
   const remembered = parsed.thinking || recallThinking(parsed.text);
@@ -123,8 +124,8 @@ export const Answer = memo(function Answer({
           roll={roll}
           model={full.toLowerCase()}
           canRetry={!busy}
-          onRetry={() => onRetry(index)}
-          onRetryWith={() => onRetryWith(index)}
+          onRetry={onRetry && (() => onRetry(index))}
+          onRetryWith={onRetryWith && (() => onRetryWith(index))}
           stopped={stopped}
         />
       </div>

@@ -228,7 +228,7 @@ export default function Composer({ centred }: { centred: boolean }) {
 
   const face = ui.face;
   // the back of the card stays drawn while it turns away
-  const [back, setBack] = useState<"pay" | "auth" | "who" | "keep" | null>(null);
+  const [back, setBack] = useState<"pay" | "auth" | "who" | "keep" | "share" | null>(null);
   if (face !== "write" && back !== face) setBack(face);
   useEffect(() => {
     if (face !== "write") return;
