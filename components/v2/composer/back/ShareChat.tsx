@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useAsking } from "@/features/chat/view";
 import { useConversations, useHistory, useThread } from "@/features/history/view";
 import { hasWords, linkTo, useShare } from "@/features/share/view";
 import { useOpenChat } from "../../openChat";
@@ -17,6 +18,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
   const { id } = useOpenChat();
   const messages = useThread(id)?.map((s) => s.displayed) ?? [];
   const empty = !hasWords(messages);
+  const asking = useAsking(id);
   const title = useConversations().find((c) => c.id === id)?.title ?? "";
   // a link belongs to the chat it was made for
   const [made, setMade] = useState<{ chat: string | null; link: string } | null>(null);
@@ -53,6 +55,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
       <div className="pa-mid">
         {link && <p className="pa-secret">{link}</p>}
         {empty && messages.length > 0 && <p className="pa-hint">Nothing to share: this chat has only pictures and files.</p>}
+        {asking && <p className="pa-hint">Wait for the answer to finish, so the link has it.</p>}
         {failed && (
           <p className="pa-hint" data-tone="warn">
             <Warn />
@@ -70,7 +73,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
               )}
             </>
           ) : (
-            <Swap className="prime" icon="link" idle="Make link" busy="Making link" on={making} disabled={!share || empty} onClick={() => void make()} />
+            <Swap className="prime" icon="link" idle="Make link" busy="Making link" on={making} disabled={!share || empty || asking} onClick={() => void make()} />
           )}
           <button className="pa-link" type="button" onClick={() => ui.setFace("write")}>
             {link ? "Done" : "Not now"}
