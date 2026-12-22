@@ -107,7 +107,7 @@ export function Receipt({
           />
         )}
         {entry?.baseUrl && <Row k="Node" v={hostOf(entry.baseUrl)} />}
-        {madeBy && <Row k="Provider" v={madeBy} />}
+        {madeBy && madeBy !== "localhost" && <Row k="Provider" v={madeBy} />}
       </dl>
     </div>
   );
