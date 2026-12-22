@@ -321,6 +321,7 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp:not([data-lay="wide"]) .mp-asked { gap: 5px; }
 .mp:not([data-lay="wide"]) .as-go { padding: 0 0 0 9px; }
 .mp:not([data-lay="wide"]) .as-go .co-ico { display: none; }
+.mp:not([data-lay="wide"]) .as-go > span { white-space: normal; line-height: 1.15; text-align: left; text-wrap: pretty; }
 .mp:not([data-lay="wide"]) .as-x { width: 24px; margin: 0 2px 0 1px; }
 
 /* ══ details ═══════════════════════════════════════════════════════════ */
