@@ -153,11 +153,12 @@ export function useListGlide({
     [flat, activeKey, placeGlide]
   );
   const goTo = useCallback(
-    (r: Row) => {
+    (r: Row, o?: { scroll?: boolean }) => {
       const at = flat.findIndex((x) => x.model.id === r.model.id);
-      if (at >= 0) return setActive(at);
+      if (at >= 0) return setActive(at, o);
       offList.current = r.key;
       setActiveKey(r.key);
+      setDetailKey(r.key);
     },
     [flat, setActive, setActiveKey]
   );

@@ -155,7 +155,7 @@ export default function Picker({
   const { shown, entering, hints, setHints, leaveCard } = useOpenClose({ open, phone, card, input, onGone, onClose, setMenu });
   const { dRow, dHost, onBack, onStar, onAlso, onUse, onRoute } = useDetail({ detailKey, idxOf, flat, activeIdx, cat, asking, draft, setDraft, only, push, toggleStar, toggleAlso, choose, commit, say });
   const { onKey, onListMove, onListClick } = useKeys({
-    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, on: flat[activeIdx] ?? dRow, toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
+    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, on: flat[activeIdx] ?? (lay !== "one" || view === "detail" ? dRow : null), toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
   });
   const { menuH, menuMore, setMenuMore, menuKey, pickSort } = useSortMenu({ menu, setMenu, listEl, sortBtn, menuEl, card, sort: listSort, setSort: inDeals ? setDealSort : setSort, setDir: inDeals ? setDealDir : setDir });
 
@@ -165,7 +165,10 @@ export default function Picker({
   };
   const drop = (r: Row) => {
     toggleAlso(r);
-    (phone ? card : input).current?.focus({ preventScroll: true });
+    // the details go on to one still asked, so Enter never chooses the one taken out
+    const next = asked.find((x) => x.key !== r.key);
+    if (next && dRow?.model.id === r.model.id) goTo(next, { scroll: false });
+    if (document.activeElement !== input.current) (phone ? card : input).current?.focus({ preventScroll: true });
   };
 
   /* ── words ──────────────────────────────────────────────────────────── */
@@ -205,7 +208,7 @@ export default function Picker({
 
   const body = (
     <>
-      <Search phone={phone} hidden={hidden} input={input} total={total} activeIdx={activeIdx} q={q} setQ={setQ} setActiveKey={setActiveKey} again={!!ui.again} />
+      <Search phone={phone} hidden={hidden} input={input} total={total} activeIdx={activeIdx} q={q} setQ={setQ} setActiveKey={setActiveKey} again={!!ui.again} onFocus={onDetail} onBlur={onList} />
 
       <MakerRail hidden={hidden} railScroll={railScroll} railGlide={railGlide} strip={strip} edges={edges} stripEdges={stripEdges} railKey={railKey} loading={loading} railItems={railItems} scope={scope} searching={searching} pickScope={pickScope} />
 

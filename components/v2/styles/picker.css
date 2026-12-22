@@ -305,12 +305,13 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp-foot[data-asked] { padding: 0; }
 .mp-asked { display: flex; gap: 6px; min-width: 0; }
 .as-m {
-  display: flex; align-items: center; min-width: 0; height: 36px; border-radius: var(--r-sm);
+  display: flex; align-items: center; min-height: 36px; border-radius: var(--r-sm);
   background: var(--fill-1); color: var(--ink); animation: mpUp var(--d-mid) var(--e-out) both;
 }
-.as-go { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 2px 0 11px; border-radius: inherit; font-family: var(--f-ui); font-size: 13px; }
+.as-go { display: flex; align-items: center; align-self: stretch; gap: 8px; min-width: 57px; padding: 0 2px 0 11px; border-radius: inherit; font-family: var(--f-ui); font-size: 13px; }
 .as-go .co-ico { width: 15px; height: 15px; flex: none; }
-.as-go > span { overflow: hidden; text-overflow: ellipsis; }
+/* a long name takes more lines, never cut short; a short one stays on one */
+.as-go > span { padding: 3px 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; text-align: left; text-wrap: pretty; }
 .as-x { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 4px 0 2px; flex: none; border-radius: var(--r-xs); color: var(--ink-3);
   transition: background var(--d-fast), color var(--d-fast); }
 .as-m:has(.as-go:hover) { background: var(--fill-2); }
@@ -321,7 +322,6 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp:not([data-lay="wide"]) .mp-asked { gap: 5px; }
 .mp:not([data-lay="wide"]) .as-go { padding: 0 0 0 9px; }
 .mp:not([data-lay="wide"]) .as-go .co-ico { display: none; }
-.mp:not([data-lay="wide"]) .as-go > span { white-space: normal; line-height: 1.15; text-align: left; text-wrap: pretty; }
 .mp:not([data-lay="wide"]) .as-x { width: 24px; margin: 0 2px 0 1px; }
 
 /* ══ details ═══════════════════════════════════════════════════════════ */
@@ -652,6 +652,9 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 .mp[data-sheet] .mp-list { padding-bottom: calc(20px + var(--sh-pad, 0px) + env(safe-area-inset-bottom)); }
 .mp[data-sheet]:has(.mp-foot[data-asked]) .mp-list { padding-bottom: 20px; scroll-padding-bottom: 0; }
 .mp[data-sheet] :is(.dt-act, .mp-foot) { margin-bottom: var(--sh-pad, 0px); }
+/* and over the keyboard while you search */
+.mp[data-sheet] .mp-foot { margin-bottom: calc(var(--sh-pad, 0px) + var(--kb, 0px)); }
+html[data-kb] .mp[data-sheet] .mp-foot { padding-bottom: 10px; }
 
 @media (max-width: 760px) {
   .mp-search { min-height: 44px; }

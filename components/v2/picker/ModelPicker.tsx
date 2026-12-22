@@ -36,7 +36,7 @@ export default function ModelPicker() {
   useLayoutEffect(() => {
     if (ui.picker && !phone) setAt(spotFor(chipRef.current) ?? NOWHERE);
   }, [ui.picker, phone]);
-  // details pushed in on a phone take the sheet to its full height
+  // details pushed in on a phone, or the keyboard up for a search, take the sheet to its full height
   const [tall, setTall] = useState(false);
   const [was, setWas] = useState(false);
   if (ui.picker !== was) {

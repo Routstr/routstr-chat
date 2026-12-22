@@ -13,6 +13,8 @@ export default function Search({
   setQ,
   setActiveKey,
   again,
+  onFocus,
+  onBlur,
 }: {
   phone: boolean;
   hidden: boolean;
@@ -24,6 +26,8 @@ export default function Search({
   setActiveKey: (k: string | null) => void;
   /** opened to ask an answer again */
   again: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }) {
   return (
     <div className="mp-search" data-sheet-drag={phone ? "" : undefined} inert={hidden}>
@@ -41,6 +45,8 @@ export default function Search({
         aria-autocomplete="list"
         aria-activedescendant={activeIdx >= 0 ? `mp-opt-${activeIdx}` : undefined}
         value={q}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onChange={(e) => {
           setQ(e.target.value);
           setActiveKey(null);

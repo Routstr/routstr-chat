@@ -44,7 +44,7 @@ test("asks three models at once: their answers side by side, paid together, and 
     await row.hover();
     await row.locator(".r-also").click();
   }
-  // the ones picked stand together, whatever the list shows: one is taken out there, found and asked again
+  // the ones picked stand together, whatever the list shows: one is taken out there, and Enter is done with the others
   const asked = picker.getByRole("group", { name: /^Asking/ });
   const names = asked.getByRole("button", { name: /^Show/ });
   await picker.getByRole("combobox").fill("vision");
@@ -52,9 +52,12 @@ test("asks three models at once: their answers side by side, paid together, and 
   await asked.getByRole("button", { name: "Show Kit Echo" }).click();
   await asked.getByRole("button", { name: "Stop asking Kit Echo" }).click();
   await expect(names).toHaveText([/Kit Cheap$/, /Kit Vision$/]);
-  await picker.getByRole("button", { name: "Ask too" }).click();
+  await page.keyboard.press("Enter");
+  await expect(picker).toHaveCount(0);
+  await page.getByRole("main").getByRole("button", { name: /^Models: Kit Cheap, Kit Vision\. / }).click();
+  await picker.getByRole("option", { name: /Kit Echo/ }).hover();
+  await picker.getByRole("option", { name: /Kit Echo/ }).locator(".r-also").click();
   await expect(names).toHaveText([/Kit Cheap$/, /Kit Vision$/, /Kit Echo$/]);
-  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await v2.send(page, "[kit:usage=10,10] hello kit");
 
