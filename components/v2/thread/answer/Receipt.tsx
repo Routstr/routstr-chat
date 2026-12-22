@@ -11,12 +11,15 @@ export function Receipt({
   id,
   anchor,
   time,
+  pictures,
   onClose,
 }: {
   id: string;
   /** the button that opened it */
   anchor: React.RefObject<HTMLButtonElement | null>;
   time: ReplyTime;
+  /** the answer holds pictures, whose tokens are not words */
+  pictures: boolean;
   onClose: (back?: boolean) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -67,13 +70,15 @@ export function Receipt({
   // the total and its parts at one precision, so the parts add up to it
   const p = places(sats ?? 0);
   const write = whole && entry?.inputMsats && entry.outputMsats ? round(entry.outputMsats / 1000, p) : undefined;
-  const out = entry?.completionTokens;
+  // Gemini and Grok leave a model's thinking out of the completion count and
+  // only add it to the total
+  const out = entry && Math.max(entry.completionTokens, entry.totalTokens - entry.promptTokens);
   // counted from when the node that answered got the request, so a model
   // that thinks without showing it is not counted as writing its hidden
   // words in no time
   const writing = time.sentAt === undefined ? 0 : time.endedAt - time.sentAt;
-  const speed = out && writing >= 500 ? out / (writing / 1000) : undefined;
-  const madeBy = entry?.provider?.split(":").at(-1);
+  const speed = out && !pictures && writing >= 500 ? out / (writing / 1000) : undefined;
+  const madeBy = entry?.provider?.split(":").filter((name) => !NAMELESS.has(name)).at(-1);
 
   return (
     <div
@@ -92,7 +97,7 @@ export function Receipt({
       )}
       {write !== undefined && (
         <p className="rd-rc-split">
-          {amount(round(sats!, p) - write, p)} to read · {amount(write, p)} to write
+          {part(round(sats!, p) - write, p)} to read · {part(write, p)} to write
         </p>
       )}
       <dl className="rd-rc-rows">
@@ -102,16 +107,19 @@ export function Receipt({
         {!!entry?.totalTokens && (
           <Row
             k="Tokens"
-            v={`${entry.promptTokens.toLocaleString()} in · ${entry.completionTokens.toLocaleString()} out`}
+            v={`${entry.promptTokens.toLocaleString()} in · ${out!.toLocaleString()} out`}
             sub={entry.cacheReadInputTokens ? `${entry.cacheReadInputTokens.toLocaleString()} read from cache` : undefined}
           />
         )}
         {entry?.baseUrl && <Row k="Node" v={hostOf(entry.baseUrl)} />}
-        {madeBy && madeBy !== "localhost" && <Row k="Provider" v={madeBy} />}
+        {madeBy && <Row k="Provider" v={madeBy} />}
       </dl>
     </div>
   );
 }
+
+// what a node calls a provider that it cannot, or will not, name
+const NAMELESS = new Set(["base", "generic", "localhost", "unknown"]);
 
 function Row({ k, v, sub }: { k: string; v: string; sub?: string }) {
   return (
@@ -135,5 +143,7 @@ const places = (sats: number) => (sats < 1 ? 3 : sats < 100 ? 1 : 0);
 const round = (sats: number, p: number) => Number(sats.toFixed(p));
 const amount = (sats: number, p: number) =>
   `${sats.toLocaleString(undefined, { minimumFractionDigits: p, maximumFractionDigits: p })} sats`;
+// a part too small to show at the total's precision
+const part = (sats: number, p: number) => (sats > 0 ? amount(sats, p) : `<${amount(10 ** -p, p)}`);
 
 const dollars = (usd: number) => `$${usd >= 0.1 ? usd.toFixed(2) : usd.toPrecision(2)}`;

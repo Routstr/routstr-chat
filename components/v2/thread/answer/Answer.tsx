@@ -125,6 +125,7 @@ export const Answer = memo(function Answer({
           cost={roll ? undefined : costLabel(msg.satsSpent)}
           roll={roll}
           time={time}
+          pictures={!!painted || parsed.images.length > 0}
           model={full.toLowerCase()}
           canRetry={!busy}
           onRetry={() => onRetry(index)}

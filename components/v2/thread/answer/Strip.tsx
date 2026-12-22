@@ -15,6 +15,7 @@ export function Strip({
   cost,
   roll,
   time,
+  pictures,
   model,
   canRetry,
   onRetry,
@@ -27,6 +28,7 @@ export function Strip({
   roll?: number;
   /** how this answer came, when this browser asked for it */
   time?: ReplyTime;
+  pictures: boolean;
   model: string;
   canRetry: boolean;
   onRetry: () => void;
@@ -103,7 +105,7 @@ export function Strip({
           <span className="rd-cost">{said}</span>
         )}
       </p>
-      {open && time && <Receipt id={receipt} anchor={btn} time={time} onClose={close} />}
+      {open && time && <Receipt id={receipt} anchor={btn} time={time} pictures={pictures} onClose={close} />}
     </div>
   );
 }
