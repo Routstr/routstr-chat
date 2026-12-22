@@ -103,17 +103,15 @@ export class ModelPick {
 
   getSnapshot = (): PickState => this.state;
 
-  choose = (choice: Choice): void => {
+  /** This model is asked from now on: alone, unless others are asked beside it. */
+  choose = (choice: Choice, also: Choice[] = []): void => {
     this.write(LAST, keyOf(choice));
-    this.set({ chosen: choice, link: null });
-    // the model in use is asked anyway
-    if (this.state.also.some((c) => c.id === choice.id)) this.alsoAsk({ id: choice.id });
+    this.write(ALSO, also.map(keyOf));
+    this.set({ chosen: choice, link: null, also });
   };
 
-  /** Asks this model too, or no longer, beside `asked` (the ones asked now;
-   *  one the list no longer has is dropped). */
-  alsoAsk = (choice: Choice, asked = this.state.also): void => {
-    const also = asked.some((c) => c.id === choice.id) ? asked.filter((c) => c.id !== choice.id) : [...asked, choice];
+  /** The models each message is also asked, beside the one in use. */
+  askAlso = (also: Choice[]): void => {
     this.write(ALSO, also.map(keyOf));
     this.set({ also });
   };
@@ -185,5 +183,5 @@ export function useModelPick() {
   const pick = useContext(PickContext);
   if (!pick) throw new Error("useModelPick must be used inside UiProvider");
   const state = useSyncExternalStore(pick.subscribe, pick.getSnapshot, pick.getSnapshot);
-  return { ...state, choose: pick.choose, toggle: pick.toggle, setConfigured: pick.setConfigured, pin: pick.pin, alsoAsk: pick.alsoAsk };
+  return { ...state, choose: pick.choose, toggle: pick.toggle, setConfigured: pick.setConfigured, pin: pick.pin, askAlso: pick.askAlso };
 }

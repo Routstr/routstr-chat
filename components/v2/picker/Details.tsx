@@ -5,6 +5,7 @@ import { renderCompanyIcon } from "@/components/v2/picker/display";
 import { getCompanyMeta } from "@/components/v2/picker/modelCompanies";
 import { Icon } from "../icons";
 import { satUnit, shortModelName } from "../format";
+import { MOST_MODELS } from "@/features/chat/view";
 import type { Catalog } from "./useCatalog";
 import { offList, pct, smartsOf } from "./deals";
 import {
@@ -32,10 +33,15 @@ interface DetailsProps {
   /** The provider shown as chosen: the live pin, a draft, or null for Automatic. */
   host: string | null;
   inUse: boolean;
+  /** Whether it is one of several asked; undefined where it cannot be. */
+  also?: boolean;
+  /** How many models a message is asked now. */
+  asked: number;
   fav: boolean;
   lay: Lay;
   loading: boolean;
   onStar: () => void;
+  onAlso: () => void;
   onRoute: (base: string | null) => void;
   onUse: () => void;
   onFund: () => void;
@@ -77,7 +83,7 @@ function units(sc: HTMLElement) {
 }
 
 function Details(props: DetailsProps) {
-  const { cat, row, host, inUse, fav, lay, loading } = props;
+  const { cat, row, host, inUse, also, asked, fav, lay, loading } = props;
   const root = useRef<HTMLElement>(null);
   const sc = useRef<HTMLDivElement>(null);
   const mini = useRef<HTMLDivElement>(null);
@@ -270,6 +276,12 @@ function Details(props: DetailsProps) {
         </span>
       </button>
     );
+  else if (also)
+    use = (
+      <button className="dt-use" type="button" onClick={props.onUse}>
+        <span className="u-l"><span>{asked === 2 ? "Ask both" : `Ask all ${asked}`}</span></span>
+      </button>
+    );
   else if (inUse)
     use = (
       <button className="dt-use is-cur" type="button" aria-disabled="true">
@@ -281,7 +293,7 @@ function Details(props: DetailsProps) {
     use = (
       <button className="dt-use" type="button" onClick={props.onUse}>
         <span className="u-l">
-          <span>Use {name}</span>
+          <span>Use {asked > 1 && "only "}{name}</span>
           {hostName && <span className="u-s">on {hostName}</span>}
         </span>
       </button>
@@ -539,6 +551,12 @@ function Details(props: DetailsProps) {
         >
           <Icon name={fav ? "starFill" : "star"} size={17} />
         </button>
+        {also !== undefined && (
+          <button className="dt-also" type="button" aria-pressed={also} aria-disabled={(!also && asked >= MOST_MODELS) || undefined} onClick={props.onAlso}>
+            <Icon name={also ? "check" : "plus"} size={16} />
+            {also ? "Asked" : asked >= MOST_MODELS ? `${MOST_MODELS} at most` : "Ask too"}
+          </button>
+        )}
         {use}
       </div>
     </section>

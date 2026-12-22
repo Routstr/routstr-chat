@@ -23,6 +23,7 @@ export default function List({
   isFavRow,
   isCurrent,
   alsoOf,
+  full,
   activeIdx,
   phone,
   q,
@@ -50,6 +51,8 @@ export default function List({
   isCurrent: (r: Row) => boolean;
   /** asked too, or undefined where this row cannot be */
   alsoOf: (r: Row) => boolean | undefined;
+  /** No more models fit beside the ones asked. */
+  full: boolean;
   activeIdx: number;
   phone: boolean;
   q: string;
@@ -104,7 +107,7 @@ export default function List({
                     sub={fx.sub}
                     short={fx.short}
                     fav={isFavRow(r)}
-                    also={alsoOf(r)}
+                    also={alsoOf(r) || (full ? undefined : alsoOf(r))}
                     current={isCurrent(r)}
                     active={n === activeIdx}
                     touch={phone}

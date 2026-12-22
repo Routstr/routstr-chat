@@ -50,7 +50,11 @@ test("asks three models at once: their answers side by side, paid together, and 
   const columns = page.locator(".rd-together:not([data-live]) .rd-col");
   await expect(columns).toHaveCount(3, { timeout: 30_000 });
   for (const column of await columns.all()) await expect(column).toContainText("Echo: hello kit");
-  await expect(page.locator(".rd-col[data-lit] .rd-who-n")).toHaveText("kit cheap");
+  // none is picked yet; going on with one asks that model alone from then on
+  await expect(page.locator(".rd-col[data-lit]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Go on with Kit Echo" }).click();
+  await expect(page.locator(".rd-col[data-lit] .rd-who-n")).toHaveText("kit echo");
+  await expect(page.getByRole("main").getByRole("button", { name: /^Model: Kit Echo/ })).toBeVisible();
   expect((await kit.upstream.requests()).map((r) => `${r.model} ${r.outcome}`).sort()).toEqual([
     "kit-cheap ok",
     "kit-echo ok",

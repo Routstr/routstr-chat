@@ -472,6 +472,15 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 }
 .dt-star:hover { background: var(--fill-1); color: var(--ink); }
 .dt-star[aria-pressed="true"] { color: var(--ink); }
+/* one more beside the model in use */
+.dt-also {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 11px; border-radius: var(--r-sm); flex: none;
+  background: var(--fill-1); color: var(--ink); font-family: var(--f-ui); font-weight: 500; font-size: 14px; white-space: nowrap;
+  transition: background var(--d-fast), color var(--d-fast);
+}
+.dt-also:hover { background: var(--fill-2); }
+.dt-also[aria-disabled] { background: none; color: var(--ink-3); cursor: default; }
+.dt-also[aria-disabled] .v2-ico { display: none; }
 .dt-use {
   flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 44px; padding: 0 16px; border-radius: var(--r-sm);
@@ -489,7 +498,7 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 /* already in use: words, not a slab that looks like a dead button */
 .dt-use.is-cur { background: none; color: var(--ink-2); box-shadow: none; cursor: default; filter: none; transform: none; font-weight: 400; }
 .dt-use.is-cur .v2-ico { color: var(--ink-2); }
-.dt-use.is-cur:focus-visible, .dt-star:focus-visible { box-shadow: var(--focus); }
+.dt-use.is-cur:focus-visible, :is(.dt-star, .dt-also):focus-visible { box-shadow: var(--focus); }
 
 .dt-none { flex: 1; display: grid; place-content: center; padding: 32px; text-align: center; animation: mpFade var(--d-mid) var(--e-out) both; }
 .dt-none p { max-width: 24ch; font-size: 13.5px; line-height: 1.5; color: var(--ink-3); text-wrap: balance; }

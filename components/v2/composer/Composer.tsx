@@ -508,6 +508,7 @@ export default function Composer({ centred }: { centred: boolean }) {
   const routeTip = useMemo(() => {
     if (modelState === "loading") return "Asking providers what they serve";
     if (!selectedModel) return "Choose a model to send";
+    if (others.length) return `With ${others.map((o) => shortModelName(o.model.name, o.model.id)).join(" and ")}`;
     if (chosen?.provider && chosen.id === selectedModel.id) {
       try {
         return `Pinned to ${new URL(chosen.provider).host}`;
@@ -517,7 +518,7 @@ export default function Composer({ centred }: { centred: boolean }) {
     }
     const n = catalog?.routes(selectedModel.id).length ?? 0;
     return n > 1 ? `Cheapest of ${n} providers` : "";
-  }, [selectedModel, modelState, chosen, catalog]);
+  }, [selectedModel, others, modelState, chosen, catalog]);
 
   // the chip's mark and name arrive when the model changes, not on first draw.
   // The spans are keyed by model; the flag stays on for that model, so a later
@@ -675,7 +676,14 @@ export default function Composer({ centred }: { centred: boolean }) {
                 <span className="model-n" key={`n-${selectedModel?.id}`} data-in={arrive ? "" : undefined}>
                   {name}
                 </span>
-                {others.length > 0 && <span className="model-plus">+{others.length}</span>}
+                {others.length > 0 && (
+                  <span className="model-plus">
+                    +
+                    {others.map((o) => (
+                      <span className="model-ico" key={o.model.id}>{renderCompanyIcon(getModelCompanyId(o.model), "co-ico")}</span>
+                    ))}
+                  </span>
+                )}
                 <Icon name="down" className="chev" />
               </button>
               {routeTip && <span className="tip tip-chip">{routeTip}</span>}

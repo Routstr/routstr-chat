@@ -122,16 +122,28 @@ export function useKeys({
 
   /* ── pointer over the list ──────────────────────────────────────────── */
   const hoverT = useRef(0);
+  const was = useRef({ x: 0, y: 0 });
+  // on its way to the details, straight across the rows between
+  const leaving = (e: React.PointerEvent) => {
+    const { x, y } = was.current;
+    was.current = { x: e.clientX, y: e.clientY };
+    const d = card.current?.querySelector(".mp-detail")?.getBoundingClientRect();
+    if (!d || e.clientX <= x) return false;
+    const at = y + ((e.clientY - y) * (d.left - x)) / (e.clientX - x);
+    return at > d.top && at < d.bottom;
+  };
   const onListMove = (e: React.PointerEvent) => {
     if (hints) setHints(false);
     if (lay === "one" || e.pointerType === "touch") return;
+    const off = leaving(e);
     const row = (e.target as HTMLElement).closest<HTMLElement>(".row");
     if (!row) return;
     const i = Number(row.dataset.i);
-    if (i === activeIdx) return;
     window.clearTimeout(hoverT.current);
-    // rest a moment first, so a fast sweep does not strobe the details
-    hoverT.current = window.setTimeout(() => setActive(i, { scroll: false }), 34);
+    if (i === activeIdx) return;
+    // rest a moment first, so a fast sweep does not strobe the details, and a hand on its way to
+    // a button there finds the model it left
+    hoverT.current = window.setTimeout(() => row.matches(":hover") && setActive(i, { scroll: false }), off ? 240 : 34);
   };
   const onListClick = (e: React.MouseEvent) => {
     const t = e.target as HTMLElement;

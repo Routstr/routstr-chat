@@ -36,7 +36,7 @@ export function useChoose({
   pick: ReturnType<typeof useModelPick>;
   /** The models asked beside the one in use now. */
   asking: Choice[];
-  /** Whether a row is asked beside the one in use; undefined where it cannot be. */
+  /** Whether a row is one of several asked; undefined where it cannot be. */
   alsoOf: (r: Row) => boolean | undefined;
   /** Turns back on every provider you turned off. */
   allOn: () => void;
@@ -68,18 +68,25 @@ export function useChoose({
   const refocusField = () =>
     requestAnimationFrame(() => (phone ? chipRef.current?.focus({ preventScroll: true }) : document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus()));
 
+  // one of several asked keeps the others beside it, unless it is to be used alone
   const commit = useCallback(
-    (id: string, pin: string | null) => {
+    (id: string, pin: string | null, alone = false) => {
       if (pin) pick.pin(id, pin);
-      pick.choose(pin ? { id, provider: pin } : { id });
+      const choice = pin ? { id, provider: pin } : { id };
+      if (!alone && asking.some((c) => c.id === id)) pick.askAlso(asking.map((c) => (c.id === id ? choice : c)));
+      else pick.choose(choice, !alone && id === cat.current.id ? asking : []);
     },
-    [pick]
+    [pick, asking, cat]
   );
 
-  // the provider a row goes to as picked: the one its details chose, its own, or the one the list keeps to
+  // the provider a row goes to as picked: one of several asked keeps its own, else the one its details
+  // chose, the row's, or the one the list keeps to
   const pinOf = useCallback(
-    (r: Row) => (draft?.id === r.model.id ? draft.host : r.pin ?? (only && cat.routesOf(r.model.id).some((x) => x.base === only) ? only : null)),
-    [draft, only, cat]
+    (r: Row) => {
+      if (alsoOf(r)) return r.model.id === cat.current.id ? cat.current.pin : asking.find((c) => c.id === r.model.id)?.provider ?? null;
+      return draft?.id === r.model.id ? draft.host : r.pin ?? (only && cat.routesOf(r.model.id).some((x) => x.base === only) ? only : null);
+    },
+    [alsoOf, asking, draft, only, cat]
   );
 
   const choose = useCallback(
@@ -94,7 +101,7 @@ export function useChoose({
       // then, so an Enter in between never sends it on the model you left
       (document.activeElement as HTMLElement | null)?.blur();
       window.setTimeout(() => {
-        commit(r.model.id, pin);
+        commit(r.model.id, pin, !!again);
         // not if you went to another chat meanwhile: it would wait there and be asked much later
         if (again && again.chat === openChat.current()) setAnswerAgain(again);
         if (fits) refocusField();
@@ -107,9 +114,10 @@ export function useChoose({
         ui.setFace("pay");
         return;
       }
+      if (alsoOf(r)) return say(`Asking ${asking.length + 1} models at once`);
       say(again ? `${name} chosen, answering again` : `${name} chosen${pin ? ` on ${route.host}` : ""}, about ${fmt(cat.cost(route.model))} sats a message`);
     },
-    [commit, cat, pinOf, say, onClose, draft, ui, phone, openChat, setAnswerAgain]
+    [commit, cat, pinOf, alsoOf, asking, say, onClose, draft, ui, phone, openChat, setAnswerAgain]
   );
 
   const toggleStar = useCallback(
@@ -124,7 +132,7 @@ export function useChoose({
     [pick, favKeys, favIds, isFavRow, say]
   );
 
-  // asked beside the model in use, up to MOST_MODELS in all
+  // one of several asked, up to MOST_MODELS in all; without the model in use, the next takes its place
   const toggleAlso = useCallback(
     (r: Row) => {
       const name = shortModelName(r.model.name, r.model.id);
@@ -132,10 +140,12 @@ export function useChoose({
       if (was === undefined) return;
       if (!was && asking.length >= MOST_MODELS - 1) return say(`Up to ${MOST_MODELS} models at once`);
       const pin = pinOf(r);
-      pick.alsoAsk(pin ? { id: r.model.id, provider: pin } : { id: r.model.id }, asking);
+      if (r.model.id === cat.current.id) pick.choose(asking[0], asking.slice(1));
+      else if (was) pick.askAlso(asking.filter((c) => c.id !== r.model.id));
+      else pick.askAlso([...asking, pin ? { id: r.model.id, provider: pin } : { id: r.model.id }]);
       say(was ? `${name} no longer asked` : `${name} asked too`);
     },
-    [pick, asking, alsoOf, pinOf, say]
+    [pick, asking, alsoOf, pinOf, cat, say]
   );
 
   const fund = useCallback(() => {

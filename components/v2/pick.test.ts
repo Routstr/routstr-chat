@@ -65,6 +65,16 @@ describe("ModelPick: main's keys", () => {
     expect(JSON.parse(storage.items.get("configured_models")!)).toEqual(["b@@https://p.example/"]);
   });
 
+  it("asks several until one is chosen alone, also after a reload", () => {
+    const storage = memory();
+    const pick = new ModelPick(storage);
+    pick.choose({ id: "a" });
+    pick.askAlso([{ id: "b" }, { id: "c", provider: "https://p.example/" }]);
+    expect(new ModelPick(storage).getSnapshot()).toMatchObject({ chosen: { id: "a" }, also: [{ id: "b" }, { id: "c", provider: "https://p.example/" }] });
+    pick.choose({ id: "b" });
+    expect(new ModelPick(storage).getSnapshot()).toMatchObject({ chosen: { id: "b" }, also: [] });
+  });
+
   it("still works when storage is blocked", () => {
     const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
     const pick = new ModelPick(blocked);

@@ -68,6 +68,15 @@ test("another model for an answer: the picker opens for it and the model chosen 
   await expect(picker).toHaveCount(0);
   await page.waitForTimeout(1000);
   expect((await kit.upstream.requests()).length).toBe(4);
+
+  // going on with the other answer: the next question follows that one, in the columns' own places
+  await page.getByRole("button", { name: "Go on with Kit Cheap" }).click();
+  await v2.send(page, "and then?");
+  await v2.waitReplyText(page, "Echo: and then?");
+  await v2.waitIdle(page);
+  expect((await kit.upstream.requests()).slice(4).map((r) => r.model)).toEqual(["kit-cheap"]);
+  await expect(page.locator(".rd-col .rd-who-n")).toHaveText(["kit cheap", "kit echo"]);
+  await expect(page.locator(".rd-col[data-lit] .rd-who-n")).toHaveText("kit cheap");
 });
 
 test("Deals: a model a node sells far below its list price is listed there with how clever it is, best deal first, without touching the other lists' sort", async ({

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useOpenChat } from "../openChat";
 import { useCatalogModels } from "@/features/catalog/view";
 import { useAccountChat, useAsking, useReplyCosts, useRuns } from "@/features/chat/view";
@@ -28,7 +29,7 @@ const NO_SLOTS: ThreadSlot[] = [];
 /* ══ the thread ════════════════════════════════════════════════════════════ */
 export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) {
   const { id: activeConversationId, target, reached } = useOpenChat();
-  const { model: selectedModel } = useChatModel();
+  const { model: selectedModel, others, chosen, choose } = useChatModel();
   // every listed model, so a past reply from one the chat no longer offers keeps its name
   const { models } = useCatalogModels();
   // the versions picked live in history, so the model is sent the branch shown here
@@ -93,10 +94,24 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   const onRetry = useCallback((i: number, model?: string) => latest.current(i, model), []);
   const onShow = useCallback(
     (depth: number, key: string) => {
+      const a = document.activeElement;
+      if (a?.closest(".rd-vers")) refocus.current = { depth, label: a.getAttribute("aria-label") ?? "" };
       if (activeConversationId) history?.selectVersion(activeConversationId, depth, key);
     },
     [history, activeConversationId]
   );
+  // one answer of several is the one you want: the chat goes on from it, and from now on its model alone
+  // is asked
+  const goOn = (depth: number, key: string, model: string) => {
+    onShow(depth, key);
+    if (!modelOf(model)) return void toast.error("That model is no longer listed.");
+    choose(others.find((o) => o.model.id === model)?.choice ?? (chosen?.id === model ? chosen : { id: model }));
+    if (window.matchMedia("(hover: hover)").matches) document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true });
+  };
+  // on a phone, the answer you turned to of a question's several, by its model: until something is asked again
+  const [turned, setTurned] = useState<{ runs: typeof runs; of?: string; model: string }>();
+  const turnedTo = (of?: string) => (turned?.runs === runs && turned.of === of ? turned.model : undefined);
+  const turnTo = (of?: string) => (model: string) => setTurned({ runs, of, model });
   // another model for an answer: the picker opens for it, and once the model it gives is in use
   // (so the retry below already sends to it) that answer is asked again
   const { ask, answerAgain, setAnswerAgain } = useAgain();
@@ -454,8 +469,9 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             const columns = columnsOf(slot, runs);
             if (columns)
               return (
-                <Together key={key} depth={depth} columns={columns.map(priced)} lit={key} live={false} isLast={isLast} busy={liveHere}
-                  prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
+                <Together key={slot.keys[0]} depth={depth} columns={columns.map(priced)} lit={key} decided={depth < slots.length - 1 || (!others.length && selectedModel?.id === msg._modelId)} first={slot === tried ? runs[0].model : undefined}
+                  seen={turnedTo(slot.displayed._prevId)} onSee={turnTo(slot.displayed._prevId)} live={false} isLast={isLast} busy={liveHere}
+                  prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onGoOn={(k, model) => goOn(depth, k, model)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
               );
             if (DECLINED.test(textOf(msg.content)))
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
@@ -472,7 +488,10 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
           <Together
             key={userKey ?? "live"}
             depth={slots.length}
-            columns={runs.map((run) => ({ model: run.model ?? "", keys: [], at: 0, run }))}
+            columns={runs.map((run) => ({ model: run.model ?? "", keys: [], at: 0, run })).sort((a, b) => (a.model < b.model ? -1 : 1))}
+            first={runs[0].model}
+            seen={turnedTo(runs[0].parentId)}
+            onSee={turnTo(runs[0].parentId)}
             live={liveHere}
             isLast
             busy={liveHere}
@@ -481,6 +500,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             fullOf={fullName}
             paints={painted}
             onShow={() => {}}
+            onGoOn={() => {}}
             onRetry={onRetry}
             onRetryWith={onRetryWith}
             onEdit={setEditing}

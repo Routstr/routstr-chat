@@ -144,7 +144,7 @@
 .island .model-ico .co-ico { width: 1em; height: 1em; display: block; }
 .island .model-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* never cut off with a long name: every model asked is paid */
-.island .model-plus { flex: none; margin-left: -3px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.island .model-plus { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: -1px; color: var(--ink-3); }
 .island .crow:has(.pic-opts) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto; padding-left: 4px; }
 .island .crow:has(.attach):has(.pic-opts) { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto; padding-left: 0; }
 .island .pic-opts { display: inline-flex; gap: 2px; min-width: 0; overflow: hidden; justify-self: start; }

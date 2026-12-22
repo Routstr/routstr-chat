@@ -7,6 +7,7 @@ import { getStorageItem, setStorageItem } from "@/utils/storageUtils";
 import { Icon } from "../icons";
 import { useUi } from "../ui";
 import { useModelPick } from "../pick";
+import { MOST_MODELS } from "@/features/chat/view";
 import { useChatModel } from "../useChatModel";
 import Details from "./Details";
 import type { Catalog } from "./useCatalog";
@@ -128,12 +129,15 @@ export default function Picker({
   const { strip, railItems, railOrder, edges, stripEdges, pickScope, railKey } = useMakerRail({ lay, cat, liveFavs, favScope, makerLabel, scope, searching, setScope: chooseScope, setActiveKey, railScroll, railGlide });
   // a tab this list no longer has (its last deal gone, no favorites, a maker nobody serves now): All
   if (!modelsLoading && !railOrder.includes(scope)) setScope("all");
-  // a model is asked beside the one in use only where both answer in words
-  const leadAnswers = cat.models.some((m) => m.id === cat.current.id && answers(m) && !paints(m));
+  // a model is asked beside the one in use only where both answer in words, and never to ask an answer again
+  const leadAnswers = !ui.again && cat.models.some((m) => m.id === cat.current.id && answers(m) && !paints(m));
   const { others } = useChatModel();
   const asking = useMemo(() => others.map((o) => o.choice), [others]);
   const alsoOf = useCallback(
-    (r: Row) => (leadAnswers && r.model.id !== cat.current.id && answers(r.model) && !paints(r.model) ? asking.some((c) => c.id === r.model.id) : undefined),
+    (r: Row) => {
+      if (!leadAnswers || !answers(r.model) || paints(r.model)) return undefined;
+      return r.model.id === cat.current.id ? asking.length > 0 || undefined : asking.some((c) => c.id === r.model.id);
+    },
     [leadAnswers, cat.current.id, asking]
   );
   const { commit, choose, toggleStar, toggleAlso, fund, clearAll, allOn, push } = useChoose({
@@ -145,7 +149,7 @@ export default function Picker({
   const { onKey, onListMove, onListClick } = useKeys({
     menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
   });
-  const { dRow, dHost, onBack, onStar, onUse, onRoute } = useDetail({ detailKey, idxOf, flat, activeIdx, cat, draft, setDraft, only, push, toggleStar, choose, commit, say });
+  const { dRow, dHost, onBack, onStar, onAlso, onUse, onRoute } = useDetail({ detailKey, idxOf, flat, activeIdx, cat, asking, draft, setDraft, only, push, toggleStar, toggleAlso, choose, commit, say });
   const { menuH, menuMore, setMenuMore, menuKey, pickSort } = useSortMenu({ menu, setMenu, listEl, sortBtn, menuEl, card, sort: listSort, setSort: inDeals ? setDealSort : setSort, setDir: inDeals ? setDealDir : setDir });
 
   /* ── words ──────────────────────────────────────────────────────────── */
@@ -206,7 +210,7 @@ export default function Picker({
 
       <List
         listEl={listEl} glide={glide} hidden={hidden} total={total} loading={loading} sections={sections} cap={cap} more={more} facts={facts}
-        isFavRow={isFavRow} isCurrent={isCurrent} alsoOf={alsoOf} activeIdx={activeIdx} phone={phone} q={q} scope={scope} f={f} only={only}
+        isFavRow={isFavRow} isCurrent={isCurrent} alsoOf={alsoOf} full={asking.length >= MOST_MODELS - 1} activeIdx={activeIdx} phone={phone} q={q} scope={scope} f={f} only={only}
         cat={cat} clearAll={clearAll} fund={fund} allOn={allOn} onListMove={onListMove} onListClick={onListClick}
       />
 
@@ -223,9 +227,12 @@ export default function Picker({
         host={dHost}
         inUse={!!dRow && dRow.model.id === cat.current.id}
         fav={!!dRow && isFavRow(dRow)}
+        also={dRow ? alsoOf(dRow) : undefined}
+        asked={ui.again ? 1 : asking.length + 1}
         lay={lay}
         loading={loading}
         onStar={onStar}
+        onAlso={onAlso}
         onRoute={onRoute}
         onUse={onUse}
         onFund={onUse}

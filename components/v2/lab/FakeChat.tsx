@@ -6,6 +6,7 @@
    in development. */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { CatalogContext } from "@/features/catalog/view";
 import { AccountChatContext, type AccountChatView } from "@/features/chat/view";
 import { HistoryContext, type HistoryService } from "@/features/history/view";
@@ -163,11 +164,14 @@ export function FakeChatProvider({
           ]
     );
   }, []);
+  // at once, as an account's history has it: the chat reads back what it just saved
   const append = useCallback((id: string, message: Message) => {
-    setConversations((cs) =>
-      cs.some((c) => c.id === id)
-        ? cs.map((c) => (c.id === id ? { ...c, messages: [...c.messages, message] } : c))
-        : [{ id, title: typeof message.content === "string" ? message.content.slice(0, 48) : "New chat", messages: [message] }, ...cs]
+    flushSync(() =>
+      setConversations((cs) =>
+        cs.some((c) => c.id === id)
+          ? cs.map((c) => (c.id === id ? { ...c, messages: [...c.messages, message] } : c))
+          : [{ id, title: typeof message.content === "string" ? message.content.slice(0, 48) : "New chat", messages: [message] }, ...cs]
+      )
     );
   }, []);
   // the screens read chats from history: the lab's chats stand behind it
