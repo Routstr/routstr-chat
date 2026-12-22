@@ -6,6 +6,7 @@ import { getCompanyMeta } from "@/components/v2/picker/modelCompanies";
 import { Icon } from "../icons";
 import { satUnit, shortModelName } from "../format";
 import { MOST_MODELS } from "@/features/chat/view";
+import { askAll } from "./Asked";
 import type { Catalog } from "./useCatalog";
 import { offList, pct, smartsOf } from "./deals";
 import {
@@ -279,7 +280,7 @@ function Details(props: DetailsProps) {
   else if (also)
     use = (
       <button className="dt-use" type="button" onClick={props.onUse}>
-        <span className="u-l"><span>{asked === 2 ? "Ask both" : `Ask all ${asked}`}</span></span>
+        <span className="u-l"><span>{askAll(asked)}</span></span>
       </button>
     );
   else if (inUse)

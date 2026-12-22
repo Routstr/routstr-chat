@@ -17,6 +17,7 @@ export function useKeys({
   setQ,
   flat,
   activeIdx,
+  on,
   toggleStar,
   toggleAlso,
   railOrder,
@@ -41,6 +42,8 @@ export function useKeys({
   setQ: (q: string) => void;
   flat: Row[];
   activeIdx: number;
+  /** What the keys act on: the active row, or the model whose details show. */
+  on: Row | null;
   toggleStar: (r: Row) => void;
   toggleAlso: (r: Row) => void;
   railOrder: string[];
@@ -84,12 +87,12 @@ export function useKeys({
     }
     if (e.altKey && e.code === "KeyF") {
       e.preventDefault();
-      if (flat[activeIdx]) toggleStar(flat[activeIdx]);
+      if (on) toggleStar(on);
       return;
     }
     if (e.altKey && e.code === "KeyA") {
       e.preventDefault();
-      if (flat[activeIdx]) toggleAlso(flat[activeIdx]);
+      if (on) toggleAlso(on);
       return;
     }
     if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -106,13 +109,13 @@ export function useKeys({
     } else if (e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
       setActive(activeIdx + (e.key === "PageDown" ? 8 : -8));
-    } else if (e.key === "Enter" && flat[activeIdx]) {
+    } else if (e.key === "Enter" && on) {
       e.preventDefault();
-      choose(flat[activeIdx]);
+      choose(on);
     } else if (
       e.key === "ArrowRight" &&
       lay === "one" &&
-      flat[activeIdx] &&
+      on &&
       (t !== input.current || input.current.selectionStart === input.current.value.length)
     ) {
       e.preventDefault();

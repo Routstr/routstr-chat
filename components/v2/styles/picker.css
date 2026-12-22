@@ -301,6 +301,28 @@ html[data-room="night"] .mp, html[data-room="meridian"][data-face="dusk"] .mp { 
 .mp-note .keys { opacity: 0; }
 .mp[data-hints] .mp-note .keys { opacity: 1; }
 
+/* the models asked, once several are: in the footer's place, each with its way out */
+.mp-foot[data-asked] { padding: 0; }
+.mp-asked { display: flex; gap: 6px; min-width: 0; }
+.as-m {
+  display: flex; align-items: center; min-width: 0; height: 36px; border-radius: var(--r-sm);
+  background: var(--fill-1); color: var(--ink); animation: mpUp var(--d-mid) var(--e-out) both;
+}
+.as-go { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 2px 0 11px; border-radius: inherit; font-family: var(--f-ui); font-size: 13px; }
+.as-go .co-ico { width: 15px; height: 15px; flex: none; }
+.as-go > span { overflow: hidden; text-overflow: ellipsis; }
+.as-x { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 4px 0 2px; flex: none; border-radius: var(--r-xs); color: var(--ink-3);
+  transition: background var(--d-fast), color var(--d-fast); }
+.as-m:has(.as-go:hover) { background: var(--fill-2); }
+.as-x:hover { background: var(--fill-2); color: var(--ink); }
+.as-x::after { content: ""; position: absolute; inset: -6px -4px; }
+:is(.as-go, .as-x):focus-visible { box-shadow: var(--focus); }
+/* in a narrower card the names have the room */
+.mp:not([data-lay="wide"]) .mp-asked { gap: 5px; }
+.mp:not([data-lay="wide"]) .as-go { padding: 0 0 0 9px; }
+.mp:not([data-lay="wide"]) .as-go .co-ico { display: none; }
+.mp:not([data-lay="wide"]) .as-x { width: 24px; margin: 0 2px 0 1px; }
+
 /* ══ details ═══════════════════════════════════════════════════════════ */
 .mp-detail {
   grid-area: detail; position: relative; min-height: 0; min-width: 0; margin: 8px 8px 8px 0;
@@ -552,11 +574,14 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 /* ══ one column: the phone model, also for very narrow cards ═══════════ */
 .mp[data-lay="one"] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto minmax(0, 1fr);
-  grid-template-areas: "search" "rail" "tools" "head" "list";
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "search" "rail" "tools" "head" "list" "foot";
   overflow: hidden;
 }
-.mp[data-lay="one"] .mp-foot { display: none; }
+.mp[data-lay="one"] .mp-foot:not([data-asked]) { display: none; }
+/* two stand beside the way to be done, so the list keeps its room for a third */
+.mp[data-lay="one"] .mp-foot { flex-wrap: wrap; gap: 8px; height: auto; margin: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+.mp[data-lay="one"] .mp-foot .dt-use { flex: 1 0 auto; height: 44px; }
 .mp[data-lay="one"] .mp-search { margin: 10px 10px 0; }
 .mp[data-lay="one"] .mp-tools { padding: 4px 14px 0 8px; }
 .mp[data-lay="one"] .mp-sortwrap { position: static; }
@@ -624,7 +649,8 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 }
 .mp[data-sheet][data-lay="one"] .mp-detail { border-radius: 0; }
 .mp[data-sheet] .mp-list { padding-bottom: calc(20px + var(--sh-pad, 0px) + env(safe-area-inset-bottom)); }
-.mp[data-sheet] .dt-act { margin-bottom: var(--sh-pad, 0px); }
+.mp[data-sheet]:has(.mp-foot[data-asked]) .mp-list { padding-bottom: 20px; scroll-padding-bottom: 0; }
+.mp[data-sheet] :is(.dt-act, .mp-foot) { margin-bottom: var(--sh-pad, 0px); }
 
 @media (max-width: 760px) {
   .mp-search { min-height: 44px; }

@@ -55,9 +55,11 @@ export function useListGlide({
   // landed on (the model in use as the list opens: to the top); a list that changes under you
   // stays where you put it
   const scrollNext = useRef<false | "near" | "top">(false);
+  // a model asked that this list does not have: its details show, and no row is lit
+  const offList = useRef<string | null>(null);
   useEffect(() => {
+    if (activeKey !== null && (idxOf.has(activeKey) || (activeKey === offList.current && cat.models.some((m) => m.id === activeKey)))) return;
     if (!flat.length) return setActiveKey(null);
-    if (activeKey !== null && idxOf.has(activeKey)) return;
     const cur = flat.findIndex(isCurrent);
     scrollNext.current = activeKey === null && "top";
     // as the list opens, on the model in use even under the filters it opens with
@@ -143,11 +145,21 @@ export function useListGlide({
     (i: number, o: { scroll?: boolean } = {}) => {
       if (!flat.length) return;
       const j = Math.max(0, Math.min(flat.length - 1, i));
-      if (flat[j].key === activeKey) return;
-      scrollNext.current = o.scroll !== false && "near";
+      const scroll = o.scroll !== false && "near";
+      if (flat[j].key === activeKey) return void (scroll && placeGlide(scroll));
+      scrollNext.current = scroll;
       setActiveKey(flat[j].key);
     },
-    [flat, activeKey]
+    [flat, activeKey, placeGlide]
   );
-  return { activeIdx, detailKey, setActive };
+  const goTo = useCallback(
+    (r: Row) => {
+      const at = flat.findIndex((x) => x.model.id === r.model.id);
+      if (at >= 0) return setActive(at);
+      offList.current = r.key;
+      setActiveKey(r.key);
+    },
+    [flat, setActive, setActiveKey]
+  );
+  return { activeIdx, detailKey, setActive, goTo };
 }

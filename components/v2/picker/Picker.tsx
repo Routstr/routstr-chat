@@ -28,6 +28,7 @@ import MakerRail from "./MakerRail";
 import Tools from "./Tools";
 import SortMenu from "./SortMenu";
 import List from "./List";
+import Asked, { askAll } from "./Asked";
 
 const ROWS_STEP = 60;
 const SCOPE = "modelSelectorScope";
@@ -123,7 +124,7 @@ export default function Picker({
   // a long list is drawn a step at a time, as it nears its end: never every row it has (hundreds of
   // models are tens of thousands of elements, too heavy for a phone)
   const [cap, setCap] = useState(ROWS_STEP);
-  const { activeIdx, detailKey, setActive } = useListGlide({ flat, idxOf, filtering, isCurrent, activeKey, setActiveKey, q, scope, f, only, sort: listSort, dir: listDir, cat, makerLabel, say, listEl, glide, lay, rows: cap });
+  const { activeIdx, detailKey, setActive, goTo } = useListGlide({ flat, idxOf, filtering, isCurrent, activeKey, setActiveKey, q, scope, f, only, sort: listSort, dir: listDir, cat, makerLabel, say, listEl, glide, lay, rows: cap });
   // the active row is always drawn, a step past it: the model in use as the list opens, a row the keys reach
   if (activeIdx + ROWS_STEP / 2 > cap) setCap(activeIdx + ROWS_STEP);
   const { strip, railItems, railOrder, edges, stripEdges, pickScope, railKey } = useMakerRail({ lay, cat, liveFavs, favScope, makerLabel, scope, searching, setScope: chooseScope, setActiveKey, railScroll, railGlide });
@@ -131,8 +132,9 @@ export default function Picker({
   if (!modelsLoading && !railOrder.includes(scope)) setScope("all");
   // a model is asked beside the one in use only where both answer in words, and never to ask an answer again
   const leadAnswers = !ui.again && cat.models.some((m) => m.id === cat.current.id && answers(m) && !paints(m));
-  const { others } = useChatModel();
-  const asking = useMemo(() => others.map((o) => o.choice), [others]);
+  const { model: lead, others } = useChatModel();
+  // by the id the list has them under now
+  const asking = useMemo(() => others.map((o) => ({ ...o.choice, id: o.model.id })), [others]);
   const alsoOf = useCallback(
     (r: Row) => {
       if (!leadAnswers || !answers(r.model) || paints(r.model)) return undefined;
@@ -140,17 +142,31 @@ export default function Picker({
     },
     [leadAnswers, cat.current.id, asking]
   );
+  // all of them once several are, the one in use first
+  const asked = useMemo<Row[]>(
+    () => (leadAnswers && lead && others.length ? [lead, ...others.map((o) => o.model)].map((m) => ({ key: m.id, model: m, pin: null })) : []),
+    [leadAnswers, lead, others]
+  );
   const { commit, choose, toggleStar, toggleAlso, fund, clearAll, allOn, push } = useChoose({
     pick, asking, alsoOf, allOn: providersOn, cat, ui, phone, only, draft, setDraft, say, onClose, favKeys, favIds, isFavRow, setQ, setF, setOnly, input, card, setView, onDetail, onList,
   });
 
   /* ── open, place, close ─────────────────────────────────────────────── */
   const { shown, entering, hints, setHints, leaveCard } = useOpenClose({ open, phone, card, input, onGone, onClose, setMenu });
-  const { onKey, onListMove, onListClick } = useKeys({
-    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
-  });
   const { dRow, dHost, onBack, onStar, onAlso, onUse, onRoute } = useDetail({ detailKey, idxOf, flat, activeIdx, cat, asking, draft, setDraft, only, push, toggleStar, toggleAlso, choose, commit, say });
+  const { onKey, onListMove, onListClick } = useKeys({
+    menu, setMenu, sortBtn, onClose, input, card, view, lay, push, q, setQ, flat, activeIdx, on: flat[activeIdx] ?? dRow, toggleStar, toggleAlso, railOrder, scope, pickScope, railScroll, setActive, choose, hints, setHints,
+  });
   const { menuH, menuMore, setMenuMore, menuKey, pickSort } = useSortMenu({ menu, setMenu, listEl, sortBtn, menuEl, card, sort: listSort, setSort: inDeals ? setDealSort : setSort, setDir: inDeals ? setDealDir : setDir });
+
+  const go = (r: Row) => {
+    goTo(r);
+    if (lay === "one") push("detail");
+  };
+  const drop = (r: Row) => {
+    toggleAlso(r);
+    (phone ? card : input).current?.focus({ preventScroll: true });
+  };
 
   /* ── words ──────────────────────────────────────────────────────────── */
   const total = flat.length;
@@ -178,7 +194,7 @@ export default function Picker({
     "data-q": q ? "" : undefined,
     "data-strip": strip ? "" : undefined,
     "data-menu": menu ? "" : undefined,
-    "data-none": !total && !loading ? "" : undefined,
+    "data-none": !total && !loading && !dRow ? "" : undefined,
     "data-loading": loading ? "" : undefined,
     "data-hints": hints ? "" : undefined,
     "data-view": view,
@@ -214,16 +230,25 @@ export default function Picker({
         cat={cat} clearAll={clearAll} fund={fund} allOn={allOn} onListMove={onListMove} onListClick={onListClick}
       />
 
-      <footer className="mp-foot" inert={hidden}>
-        <span className="mp-bal">{bal}</span>
-        <span className="mp-note">
-          <span className="keys" aria-hidden="true">↑ ↓ to move, Enter to use, Esc to close</span>
-        </span>
+      <footer className="mp-foot" data-asked={asked.length ? "" : undefined} inert={hidden}>
+        {asked.length ? (
+          <>
+            <Asked rows={asked} onGo={go} onDrop={drop} />
+            {lay === "one" && <button className="dt-use" type="button" onClick={() => choose(asked[0])}>{askAll(asked.length)}</button>}
+          </>
+        ) : (
+          <>
+            <span className="mp-bal">{bal}</span>
+            <span className="mp-note">
+              <span className="keys" aria-hidden="true">↑ ↓ to move, Enter to use, Esc to close</span>
+            </span>
+          </>
+        )}
       </footer>
 
       <Details
         cat={cat}
-        row={total ? dRow : null}
+        row={dRow}
         host={dHost}
         inUse={!!dRow && dRow.model.id === cat.current.id}
         fav={!!dRow && isFavRow(dRow)}

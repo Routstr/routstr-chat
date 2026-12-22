@@ -38,8 +38,12 @@ export function useDetail({
   commit: (id: string, pin: string | null) => void;
   say: (t: string) => void;
 }) {
-  /* ── details for the active row ─────────────────────────────────────── */
-  const dRow = detailKey !== null && idxOf.has(detailKey) ? flat[idxOf.get(detailKey)!] : flat[activeIdx] ?? null;
+  /* ── details for the active row, or for a model asked that this list does not have ── */
+  const dRow = useMemo<Row | null>(() => {
+    const row = flat[idxOf.get(detailKey ?? "") ?? activeIdx];
+    const model = row ? undefined : cat.models.find((m) => m.id === detailKey);
+    return row ?? (model ? { key: model.id, model, pin: null } : null);
+  }, [flat, idxOf, detailKey, activeIdx, cat]);
   const dHost = useMemo(() => {
     if (!dRow) return null;
     const id = dRow.model.id;
