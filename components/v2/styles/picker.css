@@ -655,6 +655,8 @@ button.dt-sum:hover .s-r .v2-ico { transform: translateY(2px); }
 /* and over the keyboard while you search */
 .mp[data-sheet] .mp-foot { margin-bottom: calc(var(--sh-pad, 0px) + var(--kb, 0px)); }
 html[data-kb] .mp[data-sheet] .mp-foot { padding-bottom: 10px; }
+/* where what you find has the room of the tabs and filters */
+html[data-kb] .mp[data-sheet] :is(.mp-rail, .mp-tools) { height: 0; padding-block: 0; overflow: hidden; visibility: hidden; }
 
 @media (max-width: 760px) {
   .mp-search { min-height: 44px; }
