@@ -79,14 +79,16 @@ export function useChoose({
     [pick, asking, cat]
   );
 
-  // the provider a row goes to as picked: one of several asked keeps its own, else the one its details
-  // chose, the row's, or the one the list keeps to
+  // the provider a row goes to as picked: one of several asked keeps its own unless the row names one,
+  // else the one its details chose, the row's, or the one the list keeps to
   const pinOf = useCallback(
     (r: Row) => {
-      if (alsoOf(r)) return r.model.id === cat.current.id ? cat.current.pin : asking.find((c) => c.id === r.model.id)?.provider ?? null;
+      if (asking.length && r.model.id === cat.current.id) return r.pin ?? cat.current.pin;
+      const asked = asking.find((c) => c.id === r.model.id);
+      if (asked) return r.pin ?? asked.provider ?? null;
       return draft?.id === r.model.id ? draft.host : r.pin ?? (only && cat.routesOf(r.model.id).some((x) => x.base === only) ? only : null);
     },
-    [alsoOf, asking, draft, only, cat]
+    [asking, draft, only, cat]
   );
 
   const choose = useCallback(
@@ -101,7 +103,7 @@ export function useChoose({
       // then, so an Enter in between never sends it on the model you left
       (document.activeElement as HTMLElement | null)?.blur();
       window.setTimeout(() => {
-        commit(r.model.id, pin, !!again);
+        commit(r.model.id, pin, !!ui.again);
         // not if you went to another chat meanwhile: it would wait there and be asked much later
         if (again && again.chat === openChat.current()) setAnswerAgain(again);
         if (fits) refocusField();

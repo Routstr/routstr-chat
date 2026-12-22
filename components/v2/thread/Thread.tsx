@@ -108,10 +108,10 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
     choose(others.find((o) => o.model.id === model)?.choice ?? (chosen?.id === model ? chosen : { id: model }));
     if (window.matchMedia("(hover: hover)").matches) document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true });
   };
-  // on a phone, the answer you turned to of a question's several, by its model: until something is asked again
-  const [turned, setTurned] = useState<{ runs: typeof runs; of?: string; model: string }>();
-  const turnedTo = (of?: string) => (turned?.runs === runs && turned.of === of ? turned.model : undefined);
-  const turnTo = (of?: string) => (model: string) => setTurned({ runs, of, model });
+  // on a phone, the answer you turned to of each question's several, by its model: until something is asked again
+  const [turned, setTurned] = useState<{ runs: typeof runs; to: Record<string, string> }>();
+  const turnedTo = (of = "") => (turned?.runs === runs ? turned.to[of] : undefined);
+  const turnTo = (of = "") => (model: string) => setTurned({ runs, to: { ...(turned?.runs === runs && turned.to), [of]: model } });
   // another model for an answer: the picker opens for it, and once the model it gives is in use
   // (so the retry below already sends to it) that answer is asked again
   const { ask, answerAgain, setAnswerAgain } = useAgain();
