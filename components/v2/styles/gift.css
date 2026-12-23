@@ -15,17 +15,27 @@
 .gift .greet {
   font-size: calc(46px * var(--display-scale));
 }
+.gift-card-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: min(780px, 78vw, max(320px, calc((72vh - 270px) * 1.5)));
+  max-width: 100%;
+  animation: cardReveal 560ms var(--e-out) both;
+}
+.gift-card-clip {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
 .gift-card-art {
   position: relative;
-  display: block;
-  width: min(780px, 78vw, max(320px, calc((72vh - 270px) * 1.5)));
-  max-height: min(540px, max(220px, calc(72vh - 270px)));
+  width: 100%;
   aspect-ratio: 3 / 2;
+  max-height: min(540px, max(220px, calc(72vh - 270px)));
   overflow: hidden;
   border-radius: var(--r-md);
   background: var(--fill-1);
   box-shadow: 0 14px 44px rgb(0 0 0 / 0.32);
-  animation: fadeUp var(--d-slow) var(--e-out) both;
 }
 .gift-card-img {
   display: block;
@@ -35,31 +45,14 @@
   border-radius: inherit;
   animation: cardIn var(--d-slow) var(--e-out) both;
 }
-.gift-card-art[data-waiting]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgb(255 255 255 / 0.09) 50%,
-    transparent 70%
-  );
-  background-size: 220% 100%;
-  animation: cardShimmer 1.8s linear infinite;
+@keyframes cardReveal {
+  from {
+    grid-template-rows: 0fr;
+  }
 }
 @keyframes cardIn {
   from {
     opacity: 0;
-    transform: scale(1.015);
-  }
-}
-@keyframes cardShimmer {
-  from {
-    background-position: 180% 0;
-  }
-  to {
-    background-position: -80% 0;
   }
 }
 .gift-note {
@@ -186,8 +179,10 @@ button.gift-hint:disabled {
     justify-items: start;
     text-align: left;
   }
-  .gift-card-art {
+  .gift-card-reveal {
     width: min(440px, 94vw);
+  }
+  .gift-card-art {
     max-height: min(320px, 38vh);
   }
   .gift-scene-words .greet {
@@ -203,8 +198,8 @@ button.gift-hint:disabled {
 @media (prefers-reduced-motion: reduce) {
   .gift-note,
   .gift-hint,
-  .gift-card-img,
-  .gift-card-art[data-waiting]::after {
+  .gift-card-reveal,
+  .gift-card-img {
     animation: none;
   }
   .gift-note,

@@ -75,7 +75,6 @@ export default function GiftLight({
   phase,
   failed,
   card,
-  cardPending,
   take,
 }: {
   memo?: string;
@@ -85,8 +84,6 @@ export default function GiftLight({
   failed: boolean;
   /** the gift's Christmas card, decrypted from the link */
   card?: string | null;
-  /** a card is on its way: keep its place so the layout (and light) stays still */
-  cardPending?: boolean;
   take: () => Promise<boolean>;
 }) {
   const { note, from } = signed(memo);
@@ -338,11 +335,13 @@ export default function GiftLight({
           : null;
   const said = (
     <>
-      {(card || cardPending) && (
-        <div className="gift-card-art" data-waiting={card ? undefined : ""}>
-          {card ? (
-            <img className="gift-card-img" src={card} alt="Christmas card" />
-          ) : null}
+      {card && (
+        <div className="gift-card-reveal">
+          <div className="gift-card-clip">
+            <div className="gift-card-art">
+              <img className="gift-card-img" src={card} alt="Christmas card" />
+            </div>
+          </div>
         </div>
       )}
       <Greet line={line} />
