@@ -21,9 +21,11 @@ import { AccountChatContext } from "@/features/chat/view";
 import { RelaysContext } from "@/features/relays/view";
 import {
   AdoptContext,
+  GiftCardsContext,
   PurseContext,
   UsageLogContext,
 } from "@/features/wallet/view";
+import { giftCards } from "@/runtime/giftCards";
 import { exportedKeysFor } from "@/features/keys/exported";
 import { PurseContext as KeysPurseContext } from "@/features/keys/view";
 
@@ -101,6 +103,7 @@ export default function ClientProviders({ children }: { children: ReactNode }) {
             <QueryClientProvider client={queryClient}>
               <HistoryContext.Provider value={history}>
                 <PurseContext.Provider value={walletPurseFor}>
+                <GiftCardsContext.Provider value={giftCards}>
                 <UsageLogContext.Provider value={routing.usage}>
                 <AdoptContext.Provider value={adoptFor}>
                 <KeysPurseContext.Provider value={walletPurseFor}>
@@ -112,6 +115,7 @@ export default function ClientProviders({ children }: { children: ReactNode }) {
                 </KeysPurseContext.Provider>
                 </AdoptContext.Provider>
                 </UsageLogContext.Provider>
+                </GiftCardsContext.Provider>
                 </PurseContext.Provider>
               </HistoryContext.Provider>
             </QueryClientProvider>

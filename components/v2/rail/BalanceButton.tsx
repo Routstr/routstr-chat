@@ -28,6 +28,7 @@ export function BalanceButton({
   delta: { n: number; k: number } | null;
   onClick: () => void;
 }) {
+  const amount = shown >= 1_000_000 ? compact(shown) : sats(shown);
   return (
     <button
       type="button"
@@ -65,7 +66,7 @@ export function BalanceButton({
           <span className="sb-bal-wait" />
         ) : (
           <>
-            <span className="sb-num">{sats(shown)}</span>
+            <span className="sb-num">{amount}</span>
             <span className="unit">sats</span>
             <span className="sb-add">Add funds</span>
             {delta && (

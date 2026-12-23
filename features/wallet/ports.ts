@@ -73,6 +73,28 @@ export interface ReplicaStore {
   ): Promise<void>;
 }
 
+/** A gift's card on Blossom: its encrypted blob's hash and the servers that took it. */
+export interface GiftCardRef {
+  hash: string;
+  servers?: string[];
+}
+
+/** Gift card pictures on Blossom, encrypted under a key made from the gift seed. */
+export interface GiftCards {
+  /** Encrypts the picture with `seed`'s key and uploads it; resolves with its hash and servers. */
+  upload(
+    dataUrl: string,
+    seed: Uint8Array,
+    signal?: AbortSignal
+  ): Promise<{ hash: string; servers: string[] }>;
+  /** Fetches and decrypts a card as a data URL, or undefined when no server has it. */
+  download(
+    card: GiftCardRef,
+    seed: Uint8Array,
+    signal?: AbortSignal
+  ): Promise<string | undefined>;
+}
+
 /** One account's signer, for its own wallet copy (NIP-44 to itself). */
 export interface WalletSigner {
   encrypt(plaintext: string): Promise<string>;

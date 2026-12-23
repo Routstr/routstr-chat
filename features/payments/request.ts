@@ -187,7 +187,7 @@ export function createPay(deps: PayDeps): Pay {
       const warm = deps.sdk.warm();
       const forcedProvider = node ? node.url : (warm && model.provider) || undefined;
       if (model.picture) {
-        const { n, resolution, quality } = model.picture;
+        const { n, resolution, quality, aspect_ratio } = model.picture;
         const references = referencesOf(messages);
         callbacks.onPaymentProcessing?.(true);
         const { urls, sats } = await deps.sdk.pictures({
@@ -197,6 +197,7 @@ export function createPay(deps: PayDeps): Pay {
             ...(n > 1 && { n }),
             ...(resolution && { resolution }),
             ...(quality && { quality }),
+            ...(aspect_ratio && { aspect_ratio }),
             ...(references.length > 0 && { input_references: references }),
           },
           forcedProvider,

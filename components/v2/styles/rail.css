@@ -383,12 +383,12 @@
 
 /* ── foot: balance, room, settings ────────────────────────────────────────────────────────── */
 .sb-foot {
-  position: relative; flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
+  position: relative; flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 1px;
   padding-top: 8px; min-height: 52px;
 }
 .sb-bal {
   position: relative; display: grid; gap: 3px; min-width: 0; text-align: left;
-  padding: 6px 10px 5px; border-radius: var(--r-sm);
+  padding: 6px 3px 5px 10px; border-radius: var(--r-sm);
   transition: background var(--d-fast) var(--e-out);
 }
 .sb-bal:hover { background: var(--fill-1); }
@@ -460,7 +460,7 @@ html[data-room="meridian"] :is(.sb-add, .sb-bal[data-zero] .v2-ico) { color: var
 /* the room, said in words: a small round swatch of the room's own backdrop and its name, quiet like the
    balance label. Folded, only the swatch stays (the tip names it). Nothing here looks like a layout icon */
 .sb-sw {
-  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 9px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 2px 0 9px; border-radius: var(--r-sm);
   font-family: var(--f-ui); font-size: 13px; font-weight: 450; letter-spacing: -.003em; color: var(--ink-2);
   transition: background var(--d-fast) var(--e-out), color var(--d-fast) var(--e-out);
 }

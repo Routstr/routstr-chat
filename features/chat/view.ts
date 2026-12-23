@@ -7,6 +7,7 @@ import {
 import type { RefundResult } from "@/features/payments/refund";
 import type { ReplyCosts } from "./costs";
 import { DEFAULT_FILE_SERVERS, type Files, type FileSync } from "./ports";
+import type { ChatModel } from "./ports";
 import type { RunSnapshot } from "./run";
 import type { ChatService } from "./service";
 
@@ -27,6 +28,12 @@ export interface AccountChatView {
     returning(): boolean;
   };
   viewing(conversationId: string | null): void;
+  /** Draws one picture from `prompt` with a picture model, paid as a reply. */
+  picture(
+    prompt: string,
+    model: ChatModel,
+    signal?: AbortSignal
+  ): Promise<{ urls: string[]; sats?: number }>;
   /** The account's files: kept here, copied to Blossom. */
   files: Files;
 }

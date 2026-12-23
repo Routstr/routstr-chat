@@ -25,7 +25,7 @@ import {
 } from "./hooks/purseBridge";
 import { useWalletEvent } from "./hooks/useWalletEvent";
 import type { RelayOutcome } from "@/features/relays/service";
-import type { UsageLog } from "./ports";
+import type { GiftCards, UsageLog } from "./ports";
 import { toSats, type Purse } from "./purse";
 import { dropSpent } from "./spent";
 import { useWalletStore } from "./state/walletStore";
@@ -33,6 +33,7 @@ import { useTransactionHistoryStore } from "./state/transactionHistoryStore";
 import { useUnclaimedTokensStore } from "./state/unclaimedTokensStore";
 
 export { peek } from "./purse";
+export { cardKey } from "./card";
 export { giftFromSeed, giftSeed } from "./gift";
 export { dismissToken } from "./hooks/useBook";
 export { listedMints } from "./mintList";
@@ -48,6 +49,11 @@ export const useMints = useWalletStore;
 export const PurseContext = createContext<((owner: string) => Purse) | null>(
   null
 );
+
+/** Gift cards on Blossom, filled by the composition root (runtime/giftCards). */
+export const GiftCardsContext = createContext<GiftCards | null>(null);
+
+export const useGiftCards = (): GiftCards | null => useContext(GiftCardsContext);
 
 /** The purse of the account active when it is called: a key made a moment
  *  ago (the first money in) is the one paid into. Null with no account. A

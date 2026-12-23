@@ -1,7 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { giftSeed, usePurse } from "@/features/wallet/view";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useCatalogModels } from "@/features/catalog/view";
+import { useAccountChat } from "@/features/chat/view";
+import { giftSeed, useGiftCards, usePurse } from "@/features/wallet/view";
+import type { Model } from "@/types/models";
+import { shortModelName } from "../format";
+import { paints, pictureOf, pictureSizes } from "../picker/catalog";
 import { useUnclaimedTokensStore } from "@/features/wallet/state/unclaimedTokensStore";
 import { giftId, giftLink } from "../address";
 import { rememberMade } from "../gift/records";
@@ -24,7 +29,29 @@ import {
 /* A gift: sats as a link a friend opens to chat right away, no sign-up and no card. It is a
    token like any other (made by the purse, written to the wallet book the moment it exists,
    listed under Your tokens until it is opened or taken back); it only carries a message and
-   who it is from ("… — Name", the way the gift reads it). */
+   who it is from ("… — Name", the way the gift reads it). A Christmas card adds a picture made
+   by an image model, encrypted with the gift's seed and kept on Blossom: the link then names
+   only its hash and servers, and whoever opens it draws the card with the seed. */
+
+const CARD_PROMPT =
+  'A cozy storybook Christmas card in warm watercolor and gouache: a snow-covered log cabin with golden glowing windows nestled among snowy pines, two children in bright winter clothes building a snowman in front, two more laughing and throwing snowballs behind them, a couple watching warmly from the porch, gentle falling snow. Deep teal-blue twilight sky with open space at the top for a big "Merry Christmas" in elegant gold hand-lettered script, correctly spelled. Honey gold, deep evergreen, dusty blue and cream palette, soft edges, gentle contrast, wholesome, not photorealistic';
+const DEFAULT_CARD_MODEL = "seedream-5-5";
+// Seedream 5.5 lists 3:2 among its aspect ratios, so a landscape card keeps the
+// model's own resolution and pixel floor instead of guessing a pixel size.
+const CARD_RATIO = "3:2";
+const CARD_RESOLUTION = "2K";
+const ORDER = ["512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K"];
+const at = (r: string) => {
+  const i = ORDER.indexOf(r);
+  return i < 0 ? ORDER.length : i;
+};
+/** The card's resolution: 2K where the model offers it, else the next size up (or its only size). */
+const cardResolution = (model: Model) => {
+  const sizes = [...pictureSizes(model)].sort((a, b) => at(a) - at(b));
+  if (!sizes.length) return undefined;
+  const want = at(CARD_RESOLUTION);
+  return sizes.includes(CARD_RESOLUTION) ? CARD_RESOLUTION : (sizes.find((r) => at(r) >= want) ?? sizes[sizes.length - 1]);
+};
 
 const FROM = "routstr.gift.from";
 const remembered = () => {
@@ -45,11 +72,18 @@ const remember = (name: string) => {
 export default function Gift({
   say,
   toTokens,
+  kind,
+  onKind,
 }: {
   say: (t: string) => void;
   toTokens: () => void;
+  kind: "sats" | "card";
+  onKind: (kind: "sats" | "card") => void;
 }) {
   const purse = usePurse();
+  const cards = useGiftCards();
+  const account = useAccountChat();
+  const { models } = useCatalogModels();
   const tokens = useUnclaimedTokensStore((x) => x.unclaimedTokens);
   const mint = useActiveMint();
   const { copied, copy } = useCopy(say);
@@ -60,9 +94,37 @@ export default function Gift({
     from: string;
     message: string;
     link: string;
+    image?: string;
   } | null>(null);
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [cardPrompt, setCardPrompt] = useState(CARD_PROMPT);
+  const [chosenModel, setChosenModel] = useState("");
+  const [cardImage, setCardImage] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [drawError, setDrawError] = useState<string | null>(null);
+  const pictureModels = useMemo(() => {
+    const list: Model[] = [];
+    const seen = new Set<string>();
+    for (const model of models) {
+      if (!paints(model) || seen.has(model.id)) continue;
+      seen.add(model.id);
+      list.push(model);
+    }
+    return list;
+  }, [models]);
+  const preferredModel = useMemo(
+    () =>
+      pictureModels.find((m) => m.id === DEFAULT_CARD_MODEL) ??
+      pictureModels.find((m) =>
+        /seedream|seed\s*dream/i.test(`${m.id} ${m.name}`)
+      ) ??
+      pictureModels[0] ??
+      null,
+    [pictureModels]
+  );
+  const model =
+    pictureModels.find((m) => m.id === chosenModel) ?? preferredModel;
   const fromEl = useRef<HTMLInputElement>(null);
   const messageEl = useRef<HTMLTextAreaElement>(null);
   const field = useRef<HTMLLabelElement>(null);
@@ -99,9 +161,41 @@ export default function Gift({
   const most = known?.most ?? have;
   const fee = known?.fee ?? 0;
 
+  const drawCard = async () => {
+    const prompt = cardPrompt.trim();
+    if (!prompt || !model || !account || drawing) return;
+    setDrawing(true);
+    setDrawError(null);
+    const stop = new AbortController();
+    try {
+      const picture = pictureOf(model, { n: 1, resolution: cardResolution(model) });
+      if (!picture) throw new Error("That model cannot draw a picture.");
+      const { urls } = await account.picture(
+        prompt,
+        { id: model.id, picture: { ...picture, aspect_ratio: CARD_RATIO } },
+        stop.signal
+      );
+      const first = urls[0];
+      if (!first) throw new Error("The image model sent no picture.");
+      const image = /^data:image\//i.test(first)
+        ? first
+        : await account.files.fromLink(first, stop.signal);
+      if (!image) throw new Error("The card picture could not be loaded.");
+      setCardImage(image);
+    } catch (e) {
+      console.error("Could not draw the Christmas card:", e);
+      setDrawError(
+        e instanceof Error ? e.message : "The card could not be drawn."
+      );
+    } finally {
+      setDrawing(false);
+    }
+  };
+
   const make = async () => {
     const from = purse();
     if (!from || !mint.active || !(n > 0 && n <= most) || making) return;
+    if (kind === "card" && !cardImage) return;
     const name = (fromEl.current?.value ?? "").trim().slice(0, 40);
     const message = (messageEl.current?.value ?? "").trim();
     remember(name);
@@ -112,7 +206,13 @@ export default function Gift({
     setMaking(true);
     setFailed(false);
     let token: string;
+    let card: { hash: string; servers: string[] } | undefined;
     try {
+      if (kind === "card") {
+        if (!cardImage || !cards) throw new Error("The card cannot be uploaded.");
+        // the card goes up before any sats leave: a card that cannot be saved costs nothing
+        card = await cards.upload(cardImage, seed);
+      }
       // a token like any other: listed until it is opened or taken back
       token = await from.send(url, n, undefined, undefined, seed);
     } catch (e) {
@@ -127,11 +227,21 @@ export default function Gift({
       .getState()
       .unclaimedTokens.find((t) => t.token === token);
     if (!fresh) return;
-    const link = giftLink({ seed, mint: url, memo });
+    const link = giftLink({ seed, mint: url, memo, card });
     // so Your tokens can say it is a gift, and copy its link again
     rememberMade({ id: giftId(seed), token: fresh.token, link, memo, at: Date.now() });
-    setMade({ id: fresh.id, from: name, message, link });
-    say(`Gift of ${fmt(satsOf(fresh.amount, fresh.unit))} sats ready`);
+    setMade({
+      id: fresh.id,
+      from: name,
+      message,
+      link,
+      image: kind === "card" ? (cardImage ?? undefined) : undefined,
+    });
+    say(
+      kind === "card"
+        ? `Christmas gift of ${fmt(satsOf(fresh.amount, fresh.unit))} sats ready`
+        : `Gift of ${fmt(satsOf(fresh.amount, fresh.unit))} sats ready`
+    );
   };
 
   const t = made ? tokens.find((x) => x.id === made.id) : null;
@@ -145,6 +255,9 @@ export default function Gift({
         dir="u"
         fill={
           <div className="wl-inv wl-gift-made">
+            {made.image && (
+              <img className="wl-gift-art" src={made.image} alt="Christmas card" />
+            )}
             <NumT n={sats} />
             {(made.message || made.from) && (
               <p className="wl-gift-card">
@@ -222,6 +335,92 @@ export default function Gift({
             Give a friend AI chats. No sign-up, no card: they open the link and
             start.
           </p>
+          <div className="wl-gift-modes" role="group" aria-label="Gift type">
+            <button
+              type="button"
+              className="wl-gift-mode"
+              aria-pressed={kind === "sats"}
+              onClick={() => {
+                onKind("sats");
+                setFailed(false);
+              }}
+            >
+              Sats
+            </button>
+            <button
+              type="button"
+              className="wl-gift-mode"
+              aria-pressed={kind === "card"}
+              onClick={() => {
+                onKind("card");
+                setFailed(false);
+              }}
+            >
+              Christmas card
+            </button>
+          </div>
+          {kind === "card" && (
+            <div className="wl-gift-cardbox">
+              {cardImage && (
+                <img
+                  className="wl-gift-art"
+                  src={cardImage}
+                  alt="Christmas card preview"
+                />
+              )}
+              <label className="wl-gift-f">
+                <span>Christmas card prompt</span>
+                <textarea
+                  className="wl-gift-prompt"
+                  rows={5}
+                  maxLength={1000}
+                  value={cardPrompt}
+                  onChange={(e) => setCardPrompt(e.target.value)}
+                  placeholder="A cozy Christmas card with a snowy cabin..."
+                />
+              </label>
+              <label className="wl-gift-f">
+                <span>Image model</span>
+                <select
+                  value={model?.id ?? ""}
+                  disabled={drawing || !pictureModels.length}
+                  onChange={(e) => setChosenModel(e.target.value)}
+                >
+                  {pictureModels.length ? (
+                    pictureModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {shortModelName(m.name, m.id)}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">No image model available</option>
+                  )}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="wl-go wl-gift-draw"
+                data-busy={drawing ? "" : undefined}
+                disabled={
+                  drawing || !model || !cardPrompt.trim() || !account
+                }
+                onClick={() => void drawCard()}
+              >
+                {drawing ? (
+                  <>
+                    <Spin />
+                    Drawing the card
+                  </>
+                ) : (
+                  <>
+                    <Icon name="image" size={16} />
+                    {cardImage ? "Draw another card" : "Draw Christmas card"}
+                  </>
+                )}
+              </button>
+              {drawError && <Note kind="warn" text={drawError} center />}
+            </div>
+          )}
           <div className="wl-amtset">
             <Amount
               value={amount}
@@ -287,13 +486,17 @@ export default function Gift({
           type="button"
           className="wl-go"
           data-busy={making ? "" : undefined}
-          disabled={making || !(n > 0 && n <= most)}
+          disabled={
+            making ||
+            !(n > 0 && n <= most) ||
+            (kind === "card" && (!cardImage || !cards || drawing))
+          }
           onClick={() => void make()}
         >
           {making ? (
             <>
               <Spin />
-              Making the gift
+              {kind === "card" ? "Making the card" : "Making the gift"}
             </>
           ) : (
             <>
@@ -310,6 +513,12 @@ export default function Gift({
             text="The gift could not be made. Nothing left your wallet."
             center
           />
+        ) : kind === "card" && (!cardImage || !cards) ? (
+          <p className="wl-hint">
+            {cards
+              ? "Draw the card, then the link carries the picture and the sats."
+              : "Gift cards need a signed-in account."}
+          </p>
         ) : (
           <p className="wl-hint">
             A link that opens once. You can take it back until it is opened.

@@ -40,6 +40,7 @@ export function useRailTip({
     if (kind === "new") return ["New chat", K("O", true)];
     if (kind === "find") return ["Search chats", K("K")];
     if (kind === "bal") return money.node ? ["Paying with your node", ""] : [`Wallet · ${sats(money.all)} sats${money.held > 0 ? ` · ${sats(money.held)} at providers` : ""}`, ""];
+    if (kind === "gift") return document.querySelector(".sb-gift")?.hasAttribute("disabled") ? ["Add sats to send a gift", ""] : ["Send a gift", ""];
     if (kind === "room") return [document.querySelector(".sb-sw")?.getAttribute("aria-label")?.split(".")[0] ?? "Room", ""];
     if (kind === "gear") return [document.querySelector(".sb-gear")?.getAttribute("aria-label")?.split(".")[0] ?? "Settings", ""];
     return null;

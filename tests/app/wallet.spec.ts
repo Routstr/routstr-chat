@@ -1,7 +1,11 @@
 // The wallet and accounts the way a person uses them, checked against the mint's answers.
 import { getEncodedTokenV4, Mint, Wallet } from "@cashu/cashu-ts";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { finalizeEvent, generateSecretKey, getPublicKey, nip04, nip19 } from "nostr-tools";
 import WebSocket from "ws";
+import { cardKey } from "../../features/wallet/card";
+import { encryptBlob } from "../../utils/blobEncryption";
 import { expect, test } from "./fixtures";
 import { v2 } from "./drivers/v2";
 import { seedAccounts } from "./seed";
@@ -496,6 +500,20 @@ test("stops asking about an unpaid invoice once its screen is gone", async ({
   expect(asked).toBe(0);
 });
 
+test("the gift button beside the balance opens the gift screen", async ({
+  page,
+  kit,
+  appUrl,
+}) => {
+  await v2.open(page, appUrl);
+  await v2.receive(page, await kit.mintToken(10));
+  await page.locator(".sb-foot").getByRole("button", { name: "Send a gift" }).click();
+  const gift = page.getByRole("region", { name: "Send a gift", exact: true });
+  await expect(gift).toBeVisible();
+  await expect.poll(async () => gift.getAttribute("data-pos")).toBe("here");
+  await expect(gift.getByRole("button", { name: "Christmas card" })).toHaveAttribute("aria-pressed", "true");
+});
+
 // a gift link holds only the gift's seed, its mint and its message, after the #: opened by hand
 // (never on load, so a link scanner takes nothing), a fresh browser asks the mint for the coins
 // the seed made and takes them in on a key it makes, and they pay for a reply. The seed travels
@@ -547,6 +565,51 @@ test("a gift link opened by hand in a fresh browser brings its sats, which pay f
   const again = await friend.newPage();
   await again.goto(link);
   await expect(again.getByRole("heading", { name: "You opened this already." })).toBeVisible();
+  await friend.close();
+});
+
+// a Christmas card rides in the gift link (its hash and Blossom servers after the #), its picture
+// encrypted with a key from the gift's seed: anyone opening the link sees the card, no account needed
+test("a gift link's Christmas card opens from the link alone", async ({
+  page,
+  context,
+  browser,
+  kit,
+  appUrl,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await v2.open(page, appUrl);
+  await v2.fund(page, appUrl, await kit.mintToken(300));
+  const link = await v2.giftLink(page, 100, "Mira", "Merry Christmas!");
+  const url = new URL(link);
+  const p = new URLSearchParams(url.hash.slice(1));
+  const seed = Uint8Array.from(Buffer.from(p.get("s") ?? "", "base64url"));
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+    "base64"
+  );
+  const blob = encryptBlob(new Uint8Array(png), "image/png", cardKey(seed));
+  const hash = bytesToHex(sha256(blob));
+  const servers = ["https://nostr.download"];
+  p.set("c", hash);
+  p.set("b", Buffer.from(servers.join("\n")).toString("base64url"));
+  const cardLink = `${url.origin}${url.pathname}#${p.toString()}`;
+
+  const friend = await browser.newContext();
+  await seal(friend, kit.env, appUrl);
+  await friend.route("https://nostr.download/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      body: Buffer.from(blob),
+    })
+  );
+  const second = await friend.newPage();
+  await second.goto(cardLink);
+  await v2.ready(second);
+  const card = second.getByAltText("Christmas card").first();
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("src", /^data:image\/png;base64,/);
   await friend.close();
 });
 

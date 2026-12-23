@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dismissToken, giftFromSeed, usePurse } from "@/features/wallet/view";
+import { dismissToken, giftFromSeed, useGiftCards, usePurse } from "@/features/wallet/view";
 import { useUnclaimedTokensStore } from "@/features/wallet/state/unclaimedTokensStore";
 import { dropGift, giftIn, type GiftRef } from "./address";
 import { useEnsureAccount } from "./useEnsureAccount";
@@ -26,7 +26,9 @@ export function useGiftLink(): GiftRef | null {
    made here is the sender's own, and opening it takes it back, as Take back in Your tokens does. */
 export default function GiftArrival({ gift }: { gift: GiftRef }) {
   const purse = usePurse();
+  const cards = useGiftCards();
   const ensureAccount = useEnsureAccount();
+  const [loadedCard, setLoadedCard] = useState<{ key: string; url: string | null } | null>(null);
   const [before] = useState(() => openedHere(gift.id));
   const [own] = useState(() => madeHere(gift.id));
   const [phase, setPhase] = useState<Phase>(before ? "again" : "here");
@@ -43,6 +45,25 @@ export default function GiftArrival({ gift }: { gift: GiftRef }) {
   useEffect(() => {
     if (!before) ensureAccount();
   }, [ensureAccount, before]);
+
+  // a Christmas card opens from the link alone: its picture is decrypted with the gift's seed
+  const cardRef = gift.card ? `${gift.id}:${gift.card.hash}` : "";
+  useEffect(() => {
+    if (!gift.card || !cards) return;
+    let live = true;
+    const stop = new AbortController();
+    cards
+      .download(gift.card, gift.seed, stop.signal)
+      .then((picture) => {
+        if (live) setLoadedCard({ key: cardRef, url: picture ?? null });
+      })
+      .catch((error) => console.warn("Could not load the gift's card", error));
+    return () => {
+      live = false;
+      stop.abort();
+    };
+  }, [gift, cards, cardRef]);
+  const card = cardRef && loadedCard?.key === cardRef ? loadedCard.url : null;
 
   /** Resolves true when it could not be taken and waits again. */
   const take = async () => {
@@ -81,5 +102,15 @@ export default function GiftArrival({ gift }: { gift: GiftRef }) {
     }
   };
 
-  return <GiftLight memo={memo} sats={sats} own={!!own} phase={phase} failed={failed} take={take} />;
+  return (
+    <GiftLight
+      memo={memo}
+      sats={sats}
+      own={!!own}
+      phase={phase}
+      failed={failed}
+      card={card}
+      take={take}
+    />
+  );
 }

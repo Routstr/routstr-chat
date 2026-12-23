@@ -58,6 +58,8 @@ export function useActiveMint() {
 export default memo(function Wallet() {
   const ui = useUi();
   const [view, setView] = useState<View>("home");
+  const [giftKind, setGiftKind] = useState<"sats" | "card">("sats");
+  const [giftStart, setGiftStart] = useState(0);
   const [from, setFrom] = useState<"home" | "send">("home");
   const [first, setFirst] = useState(true);
   const [reopen, setReopen] = useState<Reopen | null>(null);
@@ -94,9 +96,15 @@ export default memo(function Wallet() {
   );
   const back = () => (up === "chats" ? ui.setSide("chats") : go(up));
 
-  // "Send a gift" from anywhere (the ⌘K list): the wallet opens on it
+  // "Send a gift" from anywhere (the ⌘K list, the gift in the rail's foot): the wallet
+  // opens on it. The Christmas gift opens on the card tab.
   useEffect(() => {
-    const gift = () => go("gift");
+    const gift = (e: Event) => {
+      const detail = (e as CustomEvent<{ card?: boolean } | undefined>).detail;
+      if (detail?.card) setGiftKind("card");
+      setGiftStart((n) => n + 1);
+      go("gift");
+    };
     window.addEventListener("v2:gift", gift);
     return () => window.removeEventListener("v2:gift", gift);
   }, [go]);
@@ -154,7 +162,13 @@ export default memo(function Wallet() {
   const waiting = !money.node && pending.some((x) => !x.expired);
 
   return (
-    <div className="wl" ref={root} data-first={first ? "" : undefined} data-waiting={waiting ? "" : undefined}>
+    <div
+      className="wl"
+      ref={root}
+      data-first={first ? "" : undefined}
+      data-waiting={waiting ? "" : undefined}
+      data-gift-card={ui.side === "wallet" && view === "gift" && giftKind === "card" ? "" : undefined}
+    >
       <header className="wl-head">
         <button type="button" className="wl-back" onClick={back} aria-label={up === "chats" ? "Back to chats" : up === "send" ? "Back to send" : "Back to wallet"}>
           {/* ← on a desktop, ‹ on a phone, as every Back there */}
@@ -192,7 +206,7 @@ export default memo(function Wallet() {
             ) : v === "send" ? (
               <Send say={say} toTokens={() => go("tokens")} toAdd={() => go("add")} prefill={lnPrefill} clearPrefill={() => setLnPrefill(null)} />
             ) : v === "gift" ? (
-              <Gift say={say} toTokens={() => go("tokens")} />
+              <Gift key={giftStart} say={say} toTokens={() => go("tokens")} kind={giftKind} onKind={setGiftKind} />
             ) : (
               <Tokens say={say} onEmptyBack={() => root.current?.querySelector<HTMLElement>(".wl-back")?.focus({ preventScroll: true })} />
             )}

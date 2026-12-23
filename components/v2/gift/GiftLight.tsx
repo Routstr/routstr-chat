@@ -72,6 +72,7 @@ export default function GiftLight({
   own,
   phase,
   failed,
+  card,
   take,
 }: {
   memo?: string;
@@ -79,6 +80,8 @@ export default function GiftLight({
   own: boolean;
   phase: Phase;
   failed: boolean;
+  /** the gift's Christmas card, decrypted from the link */
+  card?: string | null;
   take: () => Promise<boolean>;
 }) {
   const { note, from } = signed(memo);
@@ -330,6 +333,9 @@ export default function GiftLight({
           : null;
   const said = (
     <>
+      {card && (
+        <img className="gift-card-art" src={card} alt="Christmas card" />
+      )}
       <Greet line={line} />
       {why ? (
         <p className="gift-note gift-why" key={why}>

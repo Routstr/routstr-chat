@@ -67,6 +67,11 @@ export function labChat(history: ChatHistory, params: URLSearchParams): AccountC
   return {
     chat,
     costs,
+    picture: async () => ({
+      urls: [
+        `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><radialGradient id="g" cx="30%" cy="25%" r="85%"><stop offset="0" stop-color="#f4d9a8"/><stop offset=".45" stop-color="#c7735a"/><stop offset="1" stop-color="#2b1d33"/></radialGradient></defs><rect width="800" height="800" fill="url(#g)"/><circle cx="560" cy="250" r="90" fill="#fff4dd" opacity=".85"/><path d="M0 610 C180 540 320 660 520 590 S760 560 800 580 V800 H0Z" fill="#1d1426" opacity=".9"/></svg>')}`,
+      ],
+    }),
     refund: async () => [],
     held: { subscribe: () => () => {}, get: () => 0, keys: () => NO_CREDIT, returning: () => false },
     viewing: () => {},

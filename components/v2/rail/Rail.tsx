@@ -124,6 +124,7 @@ export default function Rail() {
   const setFold = useFold({ root, list, shade, folded, isSidebarCollapsed, setIsSidebarCollapsed, hideTip, rollBack, closeMenus, edges, say });
   const turn = useTurn({ root, clip, shade, ui, folded, setFold, hideTip, closeMenus });
   const { delta, zero, waitN, balWait } = useBalance(money, isAuthenticated);
+  const giftOff = !balWait && money.wallet <= 0;
   useGutter(list, root);
   useDrawerFocus(root, ui, phone);
 
@@ -233,6 +234,26 @@ export default function Rail() {
                   </button>
                   <footer className="sb-foot">
                     <BalanceButton money={money} shown={shown} zero={zero} balWait={balWait} waitN={waitN} delta={delta} onClick={() => turn("wallet")} />
+                    <button
+                      type="button"
+                      className="sb-gift"
+                      data-tipk="gift"
+                      aria-label="Send a gift"
+                      disabled={giftOff}
+                      onClick={() => {
+                        window.dispatchEvent(new Event("v2:wallet"));
+                        window.dispatchEvent(new CustomEvent("v2:gift", { detail: { card: true } }));
+                      }}
+                    >
+                      <span className="sb-gift-ico">
+                        <Icon name="gift" size={24} />
+                        <svg className="sb-gift-hat" viewBox="0 0 24 18" aria-hidden="true">
+                          <path d="M4 11.8c2.2-4.7 5.6-7.7 9.4-8.6 1.4-.3 2.9-.2 3.5.8.8 1.3-.3 2.7-.8 4.2-.5 1.3-.7 2.7-.4 3.7-4.2-1.1-8-.9-11.7-.1Z" fill="#c93836" />
+                          <path d="M2.8 11.2c3.9 1.6 8.8 1.5 13.5-.5l1 2.4c-4.8 2.1-10.3 2-14.7-.4l.2-1.5Z" fill="#fff8ed" />
+                          <circle cx="17.4" cy="3.5" r="2.2" fill="#fff8ed" />
+                        </svg>
+                      </span>
+                    </button>
                     <div className="sb-tools">
                       <RoomsButton open={rooms} onToggle={() => setRooms((o) => !o)} />
                       <button

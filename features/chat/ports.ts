@@ -113,6 +113,8 @@ export interface PictureChoice {
   n: number;
   resolution?: string;
   quality?: string;
+  /** The provider's aspect ratio, e.g. "3:2". */
+  aspect_ratio?: string;
 }
 
 /** Pays for one request and delivers its answer through the callbacks;

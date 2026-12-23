@@ -332,6 +332,11 @@ describe("createPay", () => {
     await pay({ messages: [question], model: picture }, callbacks(), new AbortController().signal);
     await pay({ messages: [{ role: "user", content: "a cat" }], model: picture }, callbacks(), new AbortController().signal);
     await pay({ messages: [{ role: "user", content: "two cats" }], model: { id: "p", picture: { n: 2 } } }, callbacks(), new AbortController().signal);
+    await pay(
+      { messages: [{ role: "user", content: "a landscape" }], model: { id: "p", picture: { n: 1, aspect_ratio: "3:2" } } },
+      callbacks(),
+      new AbortController().signal
+    );
 
     expect(sdk.pictures.mock.calls.map(([{ body }]) => body)).toEqual([
       {
@@ -341,6 +346,7 @@ describe("createPay", () => {
       },
       { prompt: "a cat", resolution: "1K" },
       { prompt: "two cats", n: 2 },
+      { prompt: "a landscape", aspect_ratio: "3:2" },
     ]);
   });
 

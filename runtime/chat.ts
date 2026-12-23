@@ -52,10 +52,11 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
     owned("sats_spent_by_event", deps.owner),
     deps.sdk.cost
   );
+  const pay = createPay(payments);
   const chat = new ChatService({
     history: deps.history,
     attachments: deps.attachments,
-    pay: createPay(payments),
+    pay,
     costs,
     tab: deps.tab,
     locks: deps.locks,
@@ -130,6 +131,40 @@ export function createAccountChat(deps: AccountChatDeps): AccountChat {
   return {
     chat,
     costs,
+    picture: async (prompt, model, signal) => {
+      const urls: string[] = [];
+      let sats: number | undefined;
+      const stop = new AbortController();
+      const cancel = () => stop.abort();
+      if (signal?.aborted) stop.abort();
+      else signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        await pay(
+          { messages: [{ role: "user", content: prompt }], model },
+          {
+            onStreamingUpdate: () => {},
+            onThinkingUpdate: () => {},
+            onPaymentProcessing: () => {},
+            onCost: (cost) => {
+              sats = cost;
+            },
+            onMessageAppend: (message) => {
+              if (typeof message.content === "string") return;
+              for (const part of message.content) {
+                if (part.type === "image_url" && part.image_url?.url)
+                  urls.push(part.image_url.url);
+              }
+            },
+          },
+          stop.signal
+        );
+        if (stop.signal.aborted && !urls.length)
+          throw new DOMException("Aborted", "AbortError");
+        return { urls, sats };
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
+    },
     refund: () => refund(true),
     held: {
       subscribe(listener) {
