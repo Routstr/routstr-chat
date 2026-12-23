@@ -398,6 +398,65 @@ describe("createPay", () => {
     expect(credit.held).toBe(0);
   });
 
+  describe("a turn's payments, one at a time", () => {
+    /** Two models of one turn, paid from one coin of 100 sats: while a payment
+     *  changes it at the mint, the wallet counts nothing. */
+    async function twoFromOneCoin() {
+      let sats = 100;
+      const answers: (() => void)[] = [];
+      const send = vi.fn(async (_mint: string, n: number, handoff?: (token: string) => Promise<void>) => {
+        const before = sats;
+        sats = 0;
+        await new Promise<void>((answer) => answers.push(answer));
+        sats = before - n;
+        await handoff?.(tokenOf(n));
+        return tokenOf(n);
+      });
+      const credit = fakeKeys();
+      await credit.keys.ready();
+      const fetch = heldFetch();
+      const pay = createPay({
+        keys: credit.keys,
+        purse: { ...fakePurse().purse, balances: async () => ({ [MINT]: sats }), send },
+        sdk: fakeSdk(fetch.request),
+        payingNode: () => null,
+        live: () => true,
+      });
+      const stops = [new AbortController(), new AbortController()];
+      const settled = pay(stops.map(({ signal }) => ({ ...request, callbacks: callbacks(), signal })));
+      await tick();
+      const [a, b] = fetch.calls.map((call) => call.args[0].walletAdapter!);
+      const finish = () => (fetch.calls.forEach((call) => call.finish()), Promise.all(settled));
+      return { a, b, stops, send, answers, finish };
+    }
+
+    it("reads the wallet only between them, so coins at their mint never look spent", async () => {
+      const { a, b, answers, finish } = await twoFromOneCoin();
+      const paid = a.sendToken(MINT, 30);
+      const read = b.getBalances();
+      await tick();
+      answers[0]();
+
+      expect(await read).toEqual({ [MINT]: 70 });
+      await paid;
+      await finish();
+    });
+
+    it("pays nothing for a model stopped while another one's payment is out", async () => {
+      const { a, b, stops, send, answers, finish } = await twoFromOneCoin();
+      const paid = a.sendToken(MINT, 30);
+      const waiting = b.sendToken(MINT, 30);
+      await tick();
+      stops[1].abort();
+      answers[0]();
+
+      await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+      await paid;
+      expect(send).toHaveBeenCalledTimes(1);
+      await finish();
+    });
+  });
+
   it("reads what other tabs wrote before paying", async () => {
     const { pay, credit, fetch } = await setup();
 

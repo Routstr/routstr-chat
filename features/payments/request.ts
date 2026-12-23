@@ -160,18 +160,16 @@ async function payTogether(
   // SDK's own discovery would turn an unreviewed node off for good
   const sameSource = () => deps.payingNode()?.url === node?.url;
   const release = await deps.keys.lock(allStopped(requests.map((r) => r.signal)));
-  // A spend already past its check finishes under the lock, its handoff
-  // included: that handoff runs inside the wallet's lock, so it must never
-  // wait for this one
   let released = false;
-  const sends = new Set<Promise<string>>();
-  const purse: Purse = {
-    ...deps.purse,
-    send: (...args) => {
-      const sent = deps.purse.send(...args);
-      sends.add(sent);
-      return sent;
-    },
+  // The turn's requests pay one at a time, and read the wallet only in between:
+  // coins being changed at their mint are counted nowhere, so to the others it
+  // would look empty. A payment's handoff runs inside its own step and must
+  // never wait for another.
+  let line: Promise<unknown> = Promise.resolve();
+  const inLine = <T>(step: () => Promise<T>): Promise<T> => {
+    const done = line.then(step);
+    line = done.catch(() => {});
+    return done;
   };
   try {
     await deps.keys.reload(source);
@@ -206,12 +204,17 @@ async function payTogether(
         // The SDK may top a key up in the background after the answer: once
         // this request is over that must not spend
         let settled = false;
-        const wallet = sdkWallet(
-          purse,
+        const own = sdkWallet(
+          deps.purse,
           () => !settled && !signal.aborted && deps.live() && sameSource(),
           Boolean(node),
           { listed: (token) => keeps(storage, token) }
         );
+        const wallet: WalletAdapter = {
+          ...own,
+          getBalances: () => inLine(own.getBalances),
+          sendToken: (...args) => inLine(() => own.sendToken(...args)),
+        };
         const forcedProvider = node ? node.url : (warm && model.provider) || undefined;
         try {
           if (model.picture) {
@@ -278,7 +281,7 @@ async function payTogether(
   } catch (error) {
     throw node ? inNodeWords(error) : error;
   } finally {
-    await Promise.allSettled(sends);
+    await line;
     released = true;
     try {
       await deps.keys.flush(source);
