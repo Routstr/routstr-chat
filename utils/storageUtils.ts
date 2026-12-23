@@ -150,7 +150,7 @@ export const migrateStorageItems = (): void => {
   if (!canUseLocalStorage()) return;
   const keysToMigrate = [
     { key: "base_url", defaultValue: "" },
-    { key: "mint_url", defaultValue: "https://mint.minibits.cash/Bitcoin" },
+    { key: "mint_url", defaultValue: "https://mint.cubabitcoin.org" },
     { key: "lastUsedModel", defaultValue: null },
     { key: "usingNip60", defaultValue: "true" },
   ];

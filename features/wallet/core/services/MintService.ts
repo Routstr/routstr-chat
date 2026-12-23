@@ -89,4 +89,4 @@ export class MintService {
   }
 }
 
-export const defaultMints = ["https://mint.minibits.cash/Bitcoin"];
+export const defaultMints = ["https://mint.cubabitcoin.org"];
