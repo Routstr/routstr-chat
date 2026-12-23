@@ -2,7 +2,7 @@
 /* in the room: the words, in the greeting's place; the row gives the light room above them */
 .panel[data-state="empty"]:has(.gift) {
   grid-template-rows:
-    auto minmax(0, min(66vh, calc(100dvh - 230px)))
+    auto minmax(0, min(72vh, calc(100dvh - 200px)))
     auto minmax(0, 1fr);
 }
 .gift {
@@ -17,8 +17,8 @@
 }
 .gift-card-art {
   display: block;
-  width: min(440px, 74vw, max(260px, calc((66vh - 200px) * 1.5)));
-  max-height: 320px;
+  width: min(780px, 78vw, max(320px, calc((72vh - 190px) * 1.5)));
+  max-height: min(560px, 58vh);
   aspect-ratio: 3 / 2;
   object-fit: cover;
   border-radius: var(--r-md);
@@ -151,8 +151,8 @@ button.gift-hint:disabled {
     text-align: left;
   }
   .gift-card-art {
-    width: min(320px, 86vw);
-    max-height: 240px;
+    width: min(440px, 94vw);
+    max-height: 320px;
   }
   .gift-scene-words .greet {
     text-align: left;
