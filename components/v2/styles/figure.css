@@ -38,6 +38,10 @@
 .rd-code-btn:hover { background: var(--fill-1); color: var(--ink); }
 .rd-code-btn[aria-pressed="true"] { color: var(--ink); background: var(--fill-1); }
 .rd-code-btn .v2-ico { width: 14px; height: 14px; }
+/* a narrow column (answers side by side): the count and Wrap's word step aside, so Copy always fits */
+@container thread (max-width: 379.98px) {
+  .rd-code-n, .rd-code-wrap > span { display: none; }
+}
 .rd-code-body { display: grid; grid-template-columns: auto minmax(0, 1fr); }
 .rd-code[data-nums="off"] .rd-code-body { grid-template-columns: minmax(0, 1fr); }
 .rd-gutter {
