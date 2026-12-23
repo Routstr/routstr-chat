@@ -5,9 +5,15 @@
    others step back a little until you come to them. */
 
 .rd-together {
-  display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--s4) var(--s6);
-  align-items: start;
+  display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--s4) var(--s7);
+  align-items: start; position: relative;
 }
+/* a hairline between two answers, as tall as the longest, never dimmed with one */
+.rd-together::before, .rd-together[data-cols="3"]::after {
+  content: ""; display: var(--rd-one, block); position: absolute; top: 0; bottom: 0; width: 1px; background: var(--hair);
+  left: calc((100% + var(--s7)) / var(--cols) - var(--s7) / 2 - .5px);
+}
+.rd-together[data-cols="3"]::after { left: calc((100% + var(--s7)) / 3 * 2 - var(--s7) / 2 - .5px); }
 .rd-me + .rd-together { margin-top: var(--rd-pair-gap); }
 .rd-together + .rd-msg { margin-top: var(--rd-turn-gap); }
 
