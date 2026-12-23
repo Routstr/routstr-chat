@@ -73,6 +73,24 @@ describe("buildThread", () => {
         msg("u1b", "user", ROOT_ID, 200),
       ])
     ).toEqual(["u1", "a1", "u2"]);
+    // an earlier version of the question, gone back to, shows the answer it went on from
+    expect(
+      shown(
+        [
+          msg("u1", "user", ROOT_ID, 100),
+          msg("a1", "assistant", "u1", 101),
+          msg("a1b", "assistant", "u1", 102),
+          msg("u2", "user", "a1", 103),
+          msg("u1b", "user", ROOT_ID, 104),
+        ],
+        new Map([[0, "u1"]])
+      )
+    ).toEqual(["u1", "a1", "u2"]);
+  });
+
+  it("opens a chat of any length", () => {
+    const long = Array.from({ length: 20_000 }, (_, i) => msg(`m${i}`, i % 2 ? "assistant" : "user", i ? `m${i - 1}` : ROOT_ID, i));
+    expect(shown(long)).toHaveLength(20_000);
   });
 
   it("treats an edited first question as a version of the first one", () => {

@@ -74,14 +74,14 @@ export function buildThread(
 
   // when each message's line was last written to: itself or a reply under it
   const lastWritten = new Map<string, number>();
-  const writtenAt = (m: Stored): number => {
-    let at = lastWritten.get(m._eventId);
-    if (at === undefined) {
-      at = Math.max(m._createdAt, ...(children.get(m._eventId) ?? []).map(writtenAt));
-      lastWritten.set(m._eventId, at);
+  const above = new Map(sorted.map((m, i) => [m._eventId, parentOf[i]]));
+  for (const m of [...sorted].reverse()) {
+    let id: string | null | undefined = m._eventId;
+    while (id && !lastWritten.has(id)) {
+      lastWritten.set(id, m._createdAt);
+      id = above.get(id);
     }
-    return at;
-  };
+  }
 
   const slots: ThreadSlot[] = [];
   let siblings = roots;
@@ -89,7 +89,7 @@ export function buildThread(
   while (siblings.length > 0) {
     const keys = siblings.map((m) => m._eventId);
     const pick = keys.indexOf(selected.get(slots.length) ?? "");
-    const displayedIndex = pick !== -1 ? pick : latestLine(siblings, writtenAt);
+    const displayedIndex = pick !== -1 ? pick : latestLine(siblings, lastWritten);
     const versions = siblings.map((m) => ({ ...m, _prevId: parent }));
     const displayed = versions[displayedIndex];
     slots.push({ keys, versions, displayed, displayedIndex });
@@ -100,7 +100,8 @@ export function buildThread(
 }
 
 /** The sibling whose line was written to last; the newer on a tie. */
-function latestLine(siblings: Stored[], writtenAt: (m: Stored) => number): number {
+function latestLine(siblings: Stored[], lastWritten: ReadonlyMap<string, number>): number {
+  const writtenAt = (m: Stored) => lastWritten.get(m._eventId) ?? 0;
   let best = 0;
   siblings.forEach((m, i) => {
     if (writtenAt(m) >= writtenAt(siblings[best])) best = i;
