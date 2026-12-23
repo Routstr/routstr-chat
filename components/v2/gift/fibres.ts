@@ -420,6 +420,10 @@ export class Fibres {
   get arrived() {
     return this.dead || this.still || this.time >= OPENING;
   }
+  /** Whether the light can move on its own (not reduced motion or CPU-drawn). */
+  get animated() {
+    return !this.still;
+  }
 
   constructor(
     private canvas: OffscreenCanvas,

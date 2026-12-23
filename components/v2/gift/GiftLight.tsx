@@ -38,13 +38,15 @@ function placeOver(words: Element): Place {
     56,
     Math.min(phone ? window.innerWidth * 0.34 : 190, above / 2)
   );
+  // the ball stays on screen even when a tall card leaves little room above the words
+  const y = Math.max(24 + radius, r.top - 28 - radius);
   const bal = [".head-bal", ".sb-foot .sb-bal"]
     .map((sel) => document.querySelector(sel)?.getBoundingClientRect())
     .find((b) => b && b.width > 0 && b.right > 0 && b.left < window.innerWidth);
   return {
     light: {
       x: phone ? window.innerWidth / 2 : r.left + r.width / 2,
-      y: r.top - 28 - radius,
+      y,
       r: radius,
     },
     wallet: bal
@@ -73,6 +75,7 @@ export default function GiftLight({
   phase,
   failed,
   card,
+  cardPending,
   take,
 }: {
   memo?: string;
@@ -82,6 +85,8 @@ export default function GiftLight({
   failed: boolean;
   /** the gift's Christmas card, decrypted from the link */
   card?: string | null;
+  /** a card is on its way: keep its place so the layout (and light) stays still */
+  cardPending?: boolean;
   take: () => Promise<boolean>;
 }) {
   const { note, from } = signed(memo);
@@ -333,8 +338,12 @@ export default function GiftLight({
           : null;
   const said = (
     <>
-      {card && (
-        <img className="gift-card-art" src={card} alt="Christmas card" />
+      {(card || cardPending) && (
+        <div className="gift-card-art" data-waiting={card ? undefined : ""}>
+          {card ? (
+            <img className="gift-card-img" src={card} alt="Christmas card" />
+          ) : null}
+        </div>
       )}
       <Greet line={line} />
       {why ? (

@@ -58,7 +58,12 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
   let f: Fibres | null = null;
   let ending: Ending | null = null;
   let box = { w: 1, h: 1 };
+  const at = (p: Place): Place => ({
+    light: { ...p.light },
+    wallet: p.wallet ? { ...p.wallet } : null,
+  });
   let place: Place = { light: { x: 0, y: 0, r: 1 }, wallet: null };
+  let shown: Place = at(place);
   const hand = { on: false, auto: false, h: 0, x: 0, y: 0, opened: false };
   // the after, as moments on the clock: a stage to go to (from when, over how long), or a word to the page
   let steps: { at: number; to?: number; ms?: number; say?: FromLight }[] = [];
@@ -68,7 +73,7 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
   let key = "";
   let set: { opening: Scene; list: Scene[] } | null = null;
   const scenes = (w: number, h: number) => {
-    const now = `${w}/${h}/${ending}/${place.light.x}/${place.light.y}/${place.light.r}/${place.wallet?.x}/${place.wallet?.y}`;
+    const now = `${w}/${h}/${ending}/${shown.light.x}/${shown.light.y}/${shown.light.r}/${shown.wallet?.x}/${shown.wallet?.y}`;
     if (set && key === now) return set;
     key = now;
     const k = (2 * HALF) / h; // the light's units in a px
@@ -76,11 +81,11 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
       x: (p.x - w / 2) * k,
       y: (h / 2 - p.y) * k,
     });
-    const { x, y } = at(place.light);
-    const radius = place.light.r * k;
+    const { x, y } = at(shown.light);
+    const radius = shown.light.r * k;
     const s = radius / 1.08; // the ball's own radius is 1.08
     const sign = (radius * 1.2) / 2; // the ₿ is 2 of its lanes' units tall: here a little more than the radius
-    const home = place.wallet ? at(place.wallet) : { x, y: y + radius * 3 };
+    const home = shown.wallet ? at(shown.wallet) : { x, y: y + radius * 3 };
 
     const wrap: Pose = {
       form: 1,
@@ -184,12 +189,30 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
 
   // where the light stands, as a share of the screen from its middle
   const middle = () => ({
-    x: place.light.x / box.w - 0.5,
-    y: place.light.y / box.h - 0.5,
+    x: shown.light.x / box.w - 0.5,
+    y: shown.light.y / box.h - 0.5,
   });
 
   const frame = (dt: number) => {
     if (!f) return;
+    if (f.animated && dt) {
+      // follow the room as it settles (a card loading, a window resized) with a little weight
+      const k = 1 - Math.exp(-dt / 180);
+      const ease = (from: number, to: number, eps = 0.05) => {
+        const d = to - from;
+        return Math.abs(d) < eps ? to : from + d * k;
+      };
+      shown.light.x = ease(shown.light.x, place.light.x);
+      shown.light.y = ease(shown.light.y, place.light.y);
+      shown.light.r = ease(shown.light.r, place.light.r);
+      if (place.wallet) {
+        if (!shown.wallet) shown.wallet = { ...place.wallet };
+        else {
+          shown.wallet.x = ease(shown.wallet.x, place.wallet.x);
+          shown.wallet.y = ease(shown.wallet.y, place.wallet.y);
+        }
+      } else shown.wallet = null;
+    }
     const now = performance.now();
     // the hand: winds it toward held; let go early, it eases back. Its own opening plays out
     // first; a hand already down starts after it.
@@ -226,7 +249,8 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
   return (m) => {
     if (m.t === "init") {
       box = { w: m.w, h: m.h };
-      place = m.place;
+      place = at(m.place);
+      shown = at(m.place);
       f = new Fibres(
         m.canvas,
         scenes,
@@ -245,7 +269,8 @@ export function director(post: (m: FromLight) => void): (m: ToLight) => void {
     if (!f) return;
     if (m.t === "size") {
       box = { w: m.w, h: m.h };
-      place = m.place;
+      place = at(m.place);
+      if (!f.animated) shown = at(m.place);
       f.resize(m.w, m.h, m.dpr);
     } else if (m.t === "point") {
       f.point(m.x, m.y);

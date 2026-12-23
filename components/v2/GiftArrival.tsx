@@ -57,13 +57,17 @@ export default function GiftArrival({ gift }: { gift: GiftRef }) {
       .then((picture) => {
         if (live) setLoadedCard({ key: cardRef, url: picture ?? null });
       })
-      .catch((error) => console.warn("Could not load the gift's card", error));
+      .catch((error) => {
+        console.warn("Could not load the gift's card", error);
+        if (live) setLoadedCard({ key: cardRef, url: null });
+      });
     return () => {
       live = false;
       stop.abort();
     };
   }, [gift, cards, cardRef]);
   const card = cardRef && loadedCard?.key === cardRef ? loadedCard.url : null;
+  const cardPending = !!cardRef && loadedCard?.key !== cardRef;
 
   /** Resolves true when it could not be taken and waits again. */
   const take = async () => {
@@ -110,6 +114,7 @@ export default function GiftArrival({ gift }: { gift: GiftRef }) {
       phase={phase}
       failed={failed}
       card={card}
+      cardPending={cardPending}
       take={take}
     />
   );
