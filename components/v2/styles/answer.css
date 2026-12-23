@@ -13,7 +13,11 @@
 .rd-chev { width: 14px; height: 14px; transition: transform var(--d-mid) var(--e-out); }
 .rd-thought:hover .rd-chev { transform: translateX(1px); }
 .rd-thought[aria-expanded="true"] .rd-chev { transform: rotate(90deg); }
-.rd-thought-t { display: inline-block; color: var(--ink-3); transition: opacity var(--d-fast) var(--e-out); }
+.rd-thought-l { flex: none; }
+.rd-thought-t {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3);
+  transition: opacity var(--d-fast) var(--e-out);
+}
 /* open, the well's first heading names it; the line need not say it twice */
 .rd-thought[aria-expanded="true"] .rd-thought-t { opacity: 0; }
 /* a drawn dot, centred on the x-height (vertical-align: middle), so it sits
