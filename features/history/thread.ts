@@ -92,9 +92,9 @@ function textOf(content: string | MessageContent[]): string {
   );
 }
 
-/** main's rule: the first message, trimmed to 50 characters. */
+/** main's rule: the first message, trimmed to 50 characters, on one line. */
 export function titleOf(first: Stored | undefined): string {
-  const text = first ? textOf(first.content).trim() : "";
+  const text = first ? textOf(first.content).trim().replace(/\s+/g, " ") : "";
   if (!text) return "New Conversation";
   return text.length > 50 ? `${text.substring(0, 50)}...` : text;
 }

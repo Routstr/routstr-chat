@@ -63,6 +63,8 @@ export interface MessageAttachment {
 export interface Conversation {
   id: string;
   title: string;
+  /** the title is a name someone gave, not the first question */
+  named?: boolean;
   messages: Message[];
   /** kept at the top of the list */
   pinned?: boolean;

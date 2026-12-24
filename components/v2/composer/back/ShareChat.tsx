@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useAsking } from "@/features/chat/view";
-import { useConversations, useHistory, useThread } from "@/features/history/view";
+import { titleOf, useConversations, useHistory, useThread } from "@/features/history/view";
 import { hasWords, linkTo, useShare } from "@/features/share/view";
 import { useOpenChat } from "../../openChat";
 import { useUi } from "../../ui";
@@ -19,10 +19,13 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
   const messages = useThread(id)?.map((s) => s.displayed) ?? [];
   const empty = !hasWords(messages);
   const asking = useAsking(id);
-  const title = useConversations().find((c) => c.id === id)?.title ?? "";
-  // a link belongs to the chat it was made for
-  const [made, setMade] = useState<{ chat: string | null; link: string } | null>(null);
-  const link = made?.chat === id ? made.link : null;
+  const chat = useConversations().find((c) => c.id === id);
+  // a chat never named goes by its first question as it reads now, not as first asked
+  const title = chat?.named ? chat.title : titleOf(messages[0]);
+  // a link belongs to the words it was made for
+  const shown = [title, ...messages.map((m) => m._eventId)].join();
+  const [made, setMade] = useState<{ of: string; link: string } | null>(null);
+  const link = made?.of === shown ? made.link : null;
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState(false);
   const { copied, copy } = useCopy(say);
@@ -36,7 +39,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
       const link = linkTo(window.location.origin + window.location.pathname, code);
       // listed in Settings, where it can be stopped from any device
       await history.keepShare(hash, { link, title, deleteKey, servers });
-      setMade({ chat: id, link });
+      setMade({ of: shown, link });
       say("Link ready");
     } catch (error) {
       console.warn("Could not share the chat:", error);

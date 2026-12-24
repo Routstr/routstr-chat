@@ -156,8 +156,9 @@ export class HistoryStore {
       const messages = byTime(
         [...record.byId.values()].filter((m) => m.role !== "system")
       );
-      const title = newest(this.titles.get(id))?.title || titleOf(messages[0]);
-      record.conversation = newest(this.pins.get(id))?.pinned ? { id, title, messages, pinned: true } : { id, title, messages };
+      const name = newest(this.titles.get(id))?.title;
+      const chat = { id, title: name || titleOf(messages[0]), named: !!name, messages };
+      record.conversation = newest(this.pins.get(id))?.pinned ? { ...chat, pinned: true } : chat;
     }
     return record.conversation;
   }

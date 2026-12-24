@@ -620,7 +620,7 @@ describe("HistoryService: sync", () => {
     await ready(phone.history);
     await phone.history.save("c1", ask("hello"));
     await phone.history.pin("c1", true);
-    expect(phone.history.getConversations()[0]).toMatchObject({ title: "hello", pinned: true });
+    expect(phone.history.getConversations()[0]).toMatchObject({ title: "hello", named: false, pinned: true });
     const { history } = device({ net, who });
     history.start();
     await until(() => history.getConversations()[0]?.pinned === true);
@@ -632,7 +632,7 @@ describe("HistoryService: sync", () => {
     // and a pin from a device that never saw the name keeps the name
     net.publishElsewhere(R2, encodePin("c1", false, who.pubkey, NOW + 120, k.keys));
     await until(() => history.getConversations()[0]?.pinned === undefined);
-    expect(history.getConversations()[0].title).toBe("Trip plan");
+    expect(history.getConversations()[0]).toMatchObject({ title: "Trip plan", named: true });
   });
 
   it("keeps the person's instructions for every device of the key, the newest written, through Delete all chats", async () => {

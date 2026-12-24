@@ -90,7 +90,7 @@ describe("HistoryStore", () => {
     store.ingest(chat("old", retried()));
     store.ingest(
       chat("new", [
-        msg("n1", "user", ROOT_ID, 500, "Newest chat"),
+        msg("n1", "user", ROOT_ID, 500, "Newest\nchat"),
         msg("n2", "system", "n1", 501, "Uncaught Error"),
       ])
     );

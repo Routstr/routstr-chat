@@ -11,7 +11,7 @@ import type { ThreadSlot } from "./thread";
 import type { SharedLink } from "./codec";
 
 export type { HistoryService } from "./service";
-export type { ThreadSlot } from "./thread";
+export { titleOf, type ThreadSlot } from "./thread";
 export type { SharedLink } from "./codec";
 
 /** The active account's history; null while no account is signed in.
