@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOpenChat } from "../openChat";
 import { useCatalogModels } from "@/features/catalog/view";
-import { useAccountChat, useAsking, useReplyCosts } from "@/features/chat/view";
+import { useAccountChat, useAsking, useReplyCosts, useReplyTimes } from "@/features/chat/view";
 import { useHistory, useThread, type ThreadSlot } from "@/features/history/view";
 import { useTurnActions } from "../useActions";
 import { useAgain } from "../ui";
@@ -35,6 +35,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   const slots = useThread(activeConversationId) ?? NO_SLOTS;
   // the same branch with what each reply cost, then what the last requests left to say
   const costs = useReplyCosts();
+  const times = useReplyTimes();
   const messages = useMemo(
     () => slots.map(({ displayed: m }) => (costs[m._eventId] === undefined ? m : { ...m, satsSpent: costs[m._eventId] })),
     [slots, costs]
@@ -437,7 +438,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             if (DECLINED.test(textOf(msg.content)))
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
             return (
-              <Answer key={key} msg={msg} index={depth} {...v} isLast={isLast} busy={liveHere}
+              <Answer key={key} msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
                 label={modelName(msg._modelId)} full={fullName(msg._modelId)} stopped={stoppedAnswer && depth === slots.length - 1} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
             );
           })

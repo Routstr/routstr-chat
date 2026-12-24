@@ -2,6 +2,7 @@
 
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@/types/chat";
+import type { ReplyTime } from "@/features/chat/view";
 import Prose from "../Prose";
 import StoredImage from "../StoredImage";
 import { parseContent } from "../content";
@@ -22,6 +23,7 @@ import { useNotes } from "./useNotes";
 /* ══ an answer ═════════════════════════════════════════════════════════════ */
 export const Answer = memo(function Answer({
   msg,
+  time,
   index,
   depth,
   vAt,
@@ -37,6 +39,7 @@ export const Answer = memo(function Answer({
   onRetryWith,
 }: {
   msg: Message;
+  time?: ReplyTime;
   index: number;
   depth: number;
   vAt: number;
@@ -121,6 +124,8 @@ export const Answer = memo(function Answer({
           versions={vOf > 1 ? { at: vAt, of: vOf, go: (d) => onVersion(depth, d) } : undefined}
           cost={roll ? undefined : costLabel(msg.satsSpent)}
           roll={roll}
+          time={time}
+          pictures={!!painted || parsed.images.length > 0}
           model={full.toLowerCase()}
           canRetry={!busy}
           onRetry={() => onRetry(index)}

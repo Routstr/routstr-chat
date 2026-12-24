@@ -266,6 +266,34 @@ describe("RequestRun", () => {
     ]);
   });
 
+  it("times the answer: its start, its first word and its end", () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    const { wire, run } = startRun();
+
+    vi.advanceTimersByTime(1500);
+    wire.cb.onThinkingUpdate("hm");
+    vi.advanceTimersByTime(2000);
+    wire.cb.onStreamingUpdate("Blind");
+    expect(run.getSnapshot().took).toBeUndefined();
+    vi.advanceTimersByTime(4000);
+    wire.cb.onMessageAppend({ role: "assistant", content: "Blind signatures." });
+
+    expect(run.getSnapshot().took).toEqual({
+      startedAt: start,
+      firstAt: start + 1500,
+      endedAt: start + 7500,
+    });
+  });
+
+  it("keeps no times for a failed answer", () => {
+    const { wire, run } = startRun();
+    wire.cb.onStreamingUpdate("Blind");
+    wire.cb.onMessageAppend({ role: "system", content: "Uncaught Error: down" });
+
+    expect(run.getSnapshot().took).toBeUndefined();
+  });
+
   it("takes the usage log key that arrives after the answer has ended", () => {
     const { wire, run } = startRun();
     wire.cb.onMessageAppend({ role: "assistant", content: "Done." });

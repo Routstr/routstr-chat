@@ -56,6 +56,8 @@
   .rd-tool, .rd-vers .rd-tool { width: 44px; height: 44px; }
   .rd-ai .rd-tools { opacity: 1; }
   .rd-strip { margin: var(--s1) 0 0 -14px; min-height: 44px; }
+  .rd-cost-btn { min-height: 44px; margin: 0 -7px 0 0; padding: 0 10px; }
+  .rd-receipt { left: 14px; width: auto; }
   .rd-msg .rd-vers .rd-tool { opacity: 1 !important; }
   .rd-msg .rd-vers-n { transform: none !important; }
   .rd-model { display: none; }

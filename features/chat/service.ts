@@ -7,7 +7,7 @@ import type {
   Pay,
   StoredMessage,
 } from "./ports";
-import type { ReplyCosts } from "./costs";
+import type { ReplyCosts, ReplyTimes } from "./costs";
 import { instructed } from "./question";
 import { RequestRun, type Transport } from "./run";
 
@@ -20,6 +20,7 @@ interface ChatDeps {
   attachments: Attachments;
   pay: Pay;
   costs: Pick<ReplyCosts, "record" | "set">;
+  times: Pick<ReplyTimes, "record">;
   /** This tab's own storage (sessionStorage): the turns it has open outlive its page, so a
    *  reload knows which one the page left (a reload, a phone closing the tab). */
   tab: Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -250,7 +251,12 @@ export class ChatService {
     // the usage log has the real cost once the payment settled
     void turn
       .then(([, saved]) => {
-        const { requestId, sats } = run.getSnapshot();
+        const { requestId, sats, took } = run.getSnapshot();
+        if (saved && took) {
+          this.deps.times
+            .record(saved._eventId, took, requestId)
+            .catch((error) => console.warn("Could not record how a reply came", error));
+        }
         if (saved && sats !== undefined) return this.deps.costs.set(saved._eventId, sats);
         if (saved && requestId) {
           return this.deps.costs.record(saved._eventId, requestId);
