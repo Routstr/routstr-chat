@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import { finalizeEvent } from "nostr-tools";
+import { finalizeEvent, generateSecretKey } from "nostr-tools";
 import {
   DEFAULT_FILE_SERVERS,
   isPictureType,
@@ -9,6 +9,7 @@ import {
   type FileSync,
   type StoredFile,
 } from "@/features/chat/ports";
+import type { Blobs } from "@/features/share/ports";
 import type { PnsKeys } from "@/lib/pns";
 import { decryptBlob, encryptBlob } from "@/utils/blobEncryption";
 
@@ -39,6 +40,61 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_LINKED_BYTES = 25 * 1024 * 1024;
 
 const trim = (server: string) => server.replace(/\/$/, "");
+
+/** Blossom's permission (BUD-01) to upload or delete one blob, signed by `signer`. */
+function authFor(verb: "upload" | "delete", hash: string, signer: Uint8Array) {
+  const now = Math.floor(Date.now() / 1000);
+  const auth = finalizeEvent(
+    {
+      kind: 24242,
+      created_at: now,
+      tags: [
+        ["t", verb],
+        ["expiration", String(now + 3600)],
+        ["x", hash],
+      ],
+      content: `Authorize ${verb} for ${hash}`,
+    },
+    signer
+  );
+  return `Nostr ${btoa(JSON.stringify(auth))}`;
+}
+
+/** Puts a blob on each server, the upload signed with `signer`: its hash, and
+ *  the servers that kept it. */
+async function send(
+  blob: Uint8Array<ArrayBuffer>,
+  signer: Uint8Array,
+  servers: string[],
+  signal: AbortSignal
+) {
+  const hash = bytesToHex(sha256(blob));
+  const auth = authFor("upload", hash, signer);
+  const results = await Promise.allSettled(
+    servers.map(async (server) => {
+      const response = await fetch(`${trim(server)}/upload`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          Authorization: auth,
+        },
+        body: blob,
+        signal,
+      });
+      if (!response.ok) {
+        const reason = response.headers.get("X-Reason") || (await response.text().catch(() => ""));
+        throw new Error(`${server} answered ${response.status} ${reason.slice(0, 200)}`);
+      }
+      return server;
+    })
+  );
+  const refused = results.flatMap((r) => (r.status === "rejected" ? [String(r.reason)] : []));
+  if (refused.length) console.warn("A file copy did not reach every Blossom server:", refused);
+  return {
+    hash,
+    servers: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
+  };
+}
 
 function toDataUrl(bytes: Uint8Array, type: string): string {
   let binary = "";
@@ -216,21 +272,6 @@ export function createFileStore(deps: {
       type,
       keys.pnsKey
     ) as Uint8Array<ArrayBuffer>;
-    const hash = bytesToHex(sha256(blob));
-    const now = Math.floor(Date.now() / 1000);
-    const auth = finalizeEvent(
-      {
-        kind: 24242,
-        created_at: now,
-        tags: [
-          ["t", "upload"],
-          ["expiration", String(now + 3600)],
-          ["x", hash],
-        ],
-        content: `Authorize upload for ${hash}`,
-      },
-      keys.pnsKeypair.privKey
-    );
     // Stop or the wait, whichever comes first (AbortSignal.any is too new for
     // the browsers the app builds for)
     const stop = new AbortController();
@@ -238,31 +279,14 @@ export function createFileStore(deps: {
     const timer = waitMs === undefined ? undefined : setTimeout(end, waitMs);
     if (signal.aborted) end();
     else signal.addEventListener("abort", end, { once: true });
-    const results = await Promise.allSettled(
-      setting(SERVERS, DEFAULT_FILE_SERVERS).map(async (server) => {
-        const response = await fetch(`${trim(server)}/upload`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/octet-stream",
-            Authorization: `Nostr ${btoa(JSON.stringify(auth))}`,
-          },
-          body: blob,
-          signal: stop.signal,
-        });
-        if (!response.ok) {
-          const reason = response.headers.get("X-Reason") || (await response.text().catch(() => ""));
-          throw new Error(`${server} answered ${response.status} ${reason.slice(0, 200)}`);
-        }
-        return server;
-      })
+    const { hash, servers } = await send(
+      blob,
+      keys.pnsKeypair.privKey,
+      setting(SERVERS, DEFAULT_FILE_SERVERS),
+      stop.signal
     );
     clearTimeout(timer);
     signal.removeEventListener("abort", end);
-    const refused = results.flatMap((r) => (r.status === "rejected" ? [String(r.reason)] : []));
-    if (refused.length) console.warn("A file copy did not reach every Blossom server:", refused);
-    const servers = results.flatMap((r) =>
-      r.status === "fulfilled" ? [r.value] : []
-    );
     return servers.length ? { blossomHash: hash, blossomServers: servers } : {};
   }
 
@@ -391,6 +415,58 @@ export function createFileStore(deps: {
         listeners.delete(listener);
         tab?.removeEventListener("storage", heard);
       };
+    },
+  };
+}
+
+/** Blobs on these servers that anyone can fetch by their hash. Each goes up
+ *  signed with a key made for it, so it names no account; that key alone can
+ *  take it down. */
+export function createBlobs(servers: string[]): Blobs {
+  return {
+    async put(bytes) {
+      const key = generateSecretKey();
+      const kept = await send(bytes as Uint8Array<ArrayBuffer>, key, servers, AbortSignal.timeout(SAVE_WAIT_MS));
+      if (!kept.servers.length) throw new Error("No file server took the copy.");
+      return { hash: kept.hash, servers, key };
+    },
+
+    async remove(hash, key, from) {
+      const auth = authFor("delete", hash, key);
+      const left = await Promise.all(
+        from.map(async (server) => {
+          try {
+            await fetch(`${trim(server)}/${hash}`, { method: "DELETE", headers: { Authorization: auth }, signal: AbortSignal.timeout(CHECK_WAIT_MS) });
+            // gone only once the server stops serving it: a 404 to the delete
+            // is also its answer to a key that never owned it
+            const still = await fetch(`${trim(server)}/${hash}`, { method: "HEAD", signal: AbortSignal.timeout(CHECK_WAIT_MS) });
+            return still.status === 404 ? [] : [server];
+          } catch {
+            return [server];
+          }
+        })
+      );
+      return left.flat();
+    },
+
+    async get(hash) {
+      // every server at once: the first copy wins, so a slow one holds nothing back
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), CHECK_WAIT_MS * 2);
+      try {
+        return await Promise.any(
+          servers.map(async (server) => {
+            const response = await fetch(`${trim(server)}/${hash}`, { signal: stop.signal });
+            if (!response.ok) throw new Error(`${server} answered ${response.status}`);
+            return new Uint8Array(await response.arrayBuffer());
+          })
+        );
+      } catch {
+        return undefined;
+      } finally {
+        clearTimeout(timer);
+        stop.abort();
+      }
     },
   };
 }

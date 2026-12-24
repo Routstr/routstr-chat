@@ -31,8 +31,8 @@ export function Strip({
   pictures: boolean;
   model: string;
   canRetry: boolean;
-  onRetry: () => void;
-  onRetryWith: () => void;
+  onRetry?: () => void;
+  onRetryWith?: () => void;
   stopped?: boolean;
 }) {
   const [turning, setTurning] = useState(false);
@@ -59,32 +59,36 @@ export function Strip({
       {versions && versions.of > 1 && <Vers {...versions} />}
       <div className="rd-tools">
         <CopyTool text={text} />
-        <button
-          type="button"
-          className={`rd-tool${turning ? " is-turning" : ""}`}
-          onClick={(e) => {
-            const keys = e.currentTarget.matches(":focus-visible");
-            setTurning(true);
-            window.setTimeout(() => setTurning(false), 440);
-            onRetry();
-            if (keys) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true }));
-          }}
-          disabled={!canRetry}
-          aria-label="Try again"
-          data-tip="Try again"
-        >
-          <Icon name="retry" />
-        </button>
-        <button
-          type="button"
-          className="rd-tool"
-          onClick={onRetryWith}
-          disabled={!canRetry}
-          aria-label="Try again with another model"
-          data-tip="Another model"
-        >
-          <Icon name="swap" />
-        </button>
+        {onRetry && (
+          <button
+            type="button"
+            className={`rd-tool${turning ? " is-turning" : ""}`}
+            onClick={(e) => {
+              const keys = e.currentTarget.matches(":focus-visible");
+              setTurning(true);
+              window.setTimeout(() => setTurning(false), 440);
+              onRetry();
+              if (keys) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true }));
+            }}
+            disabled={!canRetry}
+            aria-label="Try again"
+            data-tip="Try again"
+          >
+            <Icon name="retry" />
+          </button>
+        )}
+        {onRetryWith && (
+          <button
+            type="button"
+            className="rd-tool"
+            onClick={onRetryWith}
+            disabled={!canRetry}
+            aria-label="Try again with another model"
+            data-tip="Another model"
+          >
+            <Icon name="swap" />
+          </button>
+        )}
       </div>
       <p className="rd-sum">
         <span className="rd-model">{model}</span>

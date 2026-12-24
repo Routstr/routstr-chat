@@ -1,5 +1,8 @@
 import { from, switchMap } from "rxjs";
+import { DEFAULT_FILE_SERVERS } from "@/features/chat/ports";
 import { SessionService, type Switcher } from "@/features/session/service";
+import { createShare } from "@/features/share/service";
+import { createBlobs } from "@/platform/files";
 import { savedInIndexedDB } from "@/features/session/saved";
 import { bindOwner } from "./owner";
 import { bindHistory, relays } from "./nostr";
@@ -25,6 +28,9 @@ export const routing = createRouting({
   // once the author's own relays are known, so the lists are asked where they are written
   watchLatest: (author, filter) => from(relays.of(author).ready()).pipe(switchMap(() => relays.of(author).watchLatest(filter))),
 });
+
+/** Chats shared by link, kept where every copy of the app looks for them. */
+export const share = createShare(createBlobs(DEFAULT_FILE_SERVERS));
 
 if (typeof window !== "undefined") {
   // The one switch path: the account's chat stops first, so a reply still

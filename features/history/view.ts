@@ -8,9 +8,11 @@ import {
   type HistoryStatus,
 } from "./service";
 import type { ThreadSlot } from "./thread";
+import type { SharedLink } from "./codec";
 
 export type { HistoryService } from "./service";
 export type { ThreadSlot } from "./thread";
+export type { SharedLink } from "./codec";
 
 /** The active account's history; null while no account is signed in.
  *  Filled by the composition root (/lab fills it with its simulated chats). */
@@ -37,6 +39,12 @@ function useHistoryValue<T>(
 /** Every chat, newest first. */
 export const useConversations = (): Conversation[] =>
   useHistoryValue((history) => history.getConversations(), EMPTY);
+
+const NO_LINKS: SharedLink[] = [];
+
+/** The chats shared by link and not yet stopped, newest first. */
+export const useSharedLinks = (): SharedLink[] =>
+  useHistoryValue((history) => history.getShares(), NO_LINKS);
 
 /** True once this device's copy is on screen, or there is none to wait for
  *  (no account signed in). */

@@ -267,6 +267,10 @@ html[data-nogl] body {
   .panel[data-state="empty"] .dock .slot > * { margin-inline: calc(-1 * var(--label-col)); }
 }
 
+/* a shared chat is read only: the dock holds one way to a chat of your own */
+.shared-foot { display: flex; justify-content: center; }
+.shared-gone { padding: var(--s6) 0; color: var(--ink-2); text-align: center; text-wrap: pretty; }
+
 /* ══ popovers, sheets, veils ═════════════════════════════════════════════ */
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeOut { to { opacity: 0; } }

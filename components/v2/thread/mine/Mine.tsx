@@ -38,7 +38,8 @@ export const Mine = memo(function Mine({
   editing: boolean;
   fresh: boolean;
   onVersion: Go;
-  onEdit: (index: number | null) => void;
+  /** none on a shared chat, which is read only */
+  onEdit?: (index: number | null) => void;
 }) {
   const parsed = useMemo(() => parseContent(msg.content), [msg.content]);
   const text = textOf(msg.content);
@@ -82,7 +83,7 @@ export const Mine = memo(function Mine({
         )}
       </div>
       {editing ? (
-        <Edit index={index} initial={text} onClose={() => onEdit(null)} />
+        <Edit index={index} initial={text} onClose={() => onEdit?.(null)} />
       ) : (
         <>
           <div
@@ -132,9 +133,11 @@ export const Mine = memo(function Mine({
           {vOf > 1 && <Vers at={vAt} of={vOf} go={(d) => onVersion(depth, d)} />}
           <div className="rd-tools">
             <CopyTool text={text} side="right" />
-            <button type="button" className="rd-tool" onClick={() => onEdit(index)} disabled={busy} aria-label="Edit" data-tip="Edit" data-tip-side="right">
-              <Icon name="edit" />
-            </button>
+            {onEdit && (
+              <button type="button" className="rd-tool" onClick={() => onEdit(index)} disabled={busy} aria-label="Edit" data-tip="Edit" data-tip-side="right">
+                <Icon name="edit" />
+              </button>
+            )}
           </div>
           <span className="rd-mstrip-when">{stamp(msg._createdAt)}</span>
         </div>
