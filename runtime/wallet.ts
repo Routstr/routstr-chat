@@ -76,7 +76,15 @@ const PULL_AFTER_MS = 2000;
 const RETRY_MS = 60_000;
 const RETRY_MAX_MS = 30 * 60_000;
 
-let bound: { account: Account; stop(): void } | null = null;
+let bound: { account: Account; push(): Promise<boolean>; stop(): void } | null = null;
+
+/** A manual Return may be the last action before closing this device.
+ *  Join the normal outbox queue now, after the payment lock is released.
+ *  An account switch leaves the old outbox for its own signer. */
+export async function publishWallet(owner: string): Promise<boolean> {
+  if (bound?.account.pubkey !== owner) return false;
+  return bound.push();
+}
 
 /**
  * Called by the composition root when the active account changes. Main's old
@@ -127,12 +135,12 @@ export function bindWallet(account: Account | undefined): void {
   let stopped = false;
   const push = async () => {
     clearTimeout(retrying);
-    if (stopped) return;
+    if (stopped) return false;
     const done = await replica.push().catch((error) => {
       console.error("Could not publish the coins:", error);
       return false;
     });
-    if (stopped) return;
+    if (stopped) return false;
     if (done) {
       wait = RETRY_MS;
     } else {
@@ -141,6 +149,7 @@ export function bindWallet(account: Account | undefined): void {
       retrying = setTimeout(push, wait);
       wait = Math.min(wait * 2, RETRY_MAX_MS);
     }
+    return done;
   };
   const pull = () =>
     replica
@@ -182,12 +191,16 @@ export function bindWallet(account: Account | undefined): void {
 
   let pushing: ReturnType<typeof setTimeout> | undefined;
   let pulling: ReturnType<typeof setTimeout> | undefined;
+  // Return runs the pending wallet update now. Cancel its timer so a slow
+  // relay or signer does not get a second request for the same change.
+  const flushChanges = () => {
+    clearTimeout(pushing);
+    void listMints();
+    return push();
+  };
   const offStore = store.subscribe(() => {
     clearTimeout(pushing);
-    pushing = setTimeout(() => {
-      void listMints();
-      void push();
-    }, PUSH_AFTER_MS);
+    pushing = setTimeout(flushChanges, PUSH_AFTER_MS);
   });
   const live = relays
     .of(owner)
@@ -209,6 +222,7 @@ export function bindWallet(account: Account | undefined): void {
   window.addEventListener("storage", oldChanged);
   bound = {
     account,
+    push: flushChanges,
     stop() {
       stopped = true;
       offStore();

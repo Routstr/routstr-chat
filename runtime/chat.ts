@@ -38,7 +38,7 @@ interface AccountChatDeps {
 }
 
 /** Chat and its payments for one account, for as long as it is the one in use. */
-export interface AccountChat extends Omit<AccountChatView, "files"> {
+export interface AccountChat extends Omit<AccountChatView, "files" | "publishWallet"> {
   /** Stops new work. Turns already paying settle into this account. */
   dispose(): void;
 }

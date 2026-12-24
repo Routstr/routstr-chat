@@ -24,7 +24,7 @@ vi.stubGlobal("window", {
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
 });
-const { bindWallet, walletPurseFor } = await import("../wallet");
+const { bindWallet, publishWallet, walletPurseFor } = await import("../wallet");
 const { walletCoins, walletCopy } =
   await import("@/features/wallet/hooks/purseBridge");
 // the money tests share one process: no other file may see this stand-in tab
@@ -77,6 +77,8 @@ it("never publishes an account's coins under another's signer, and publishes the
   }
 
   // B is active: its own coins go out, none of A's, and nothing under A's key
+  // A's Return finishing late must not ask B to publish its wallet.
+  expect(await publishWallet(a.pubkey)).toBe(false);
   await walletPurseFor(b.pubkey).receive(await kit.mintToken(8));
   await vi.waitFor(
     async () => expect(await listed(b.pubkey, b.key)).not.toEqual([]),
@@ -98,6 +100,16 @@ it("never publishes an account's coins under another's signer, and publishes the
       expect((await listed(a.pubkey, a.key)).sort()).toEqual(aSecrets.sort()),
     { timeout: 45_000 }
   );
+
+  // A can now back up a new return immediately, with its own signer.
+  await walletPurseFor(a.pubkey).receive(await kit.mintToken(6));
+  const held = await walletCoins().coins(a.pubkey);
+  expect(held.reduce((total, coin) => total + coin.amount, 0)).toBe(22);
+  expect(await publishWallet(a.pubkey)).toBe(true);
+  const backedUp = new Set(await listed(a.pubkey, a.key));
+  expect(held.every((coin) => backedUp.has(coin.secret))).toBe(true);
+  const others = new Set(await listed(b.pubkey, b.key));
+  expect(held.some((coin) => others.has(coin.secret))).toBe(false);
   bindWallet(undefined);
 }, 120_000);
 
