@@ -20,6 +20,9 @@ function setup(cache: Record<string, unknown[]> = {}) {
     stamped: null as number | null,
   };
   const modelManager = {
+    matchProviderUrlsByLabels: vi.fn(async (_labels: string[], _urls: string[]) => ({
+      matchedUrls: [] as string[],
+    })),
     // like the SDK: a fresh public list, stamped now
     bootstrapProviders: vi.fn(async () => {
       discovery.bases = [PUBLIC];
@@ -64,7 +67,10 @@ function setup(cache: Record<string, unknown[]> = {}) {
   const changed = new Set<() => void>();
   const saved = new Map<string, string>();
   const deps = {
+    extraProviders: [],
+    reviewedOff: () => lists.reviewed,
     discoveryAdapter: {
+      setDisabledProviders: (urls: string[]) => (lists.reviewed = urls),
       getDisabledProviders: () =>
         [...new Set([...lists.reviewed, ...lists.off])].filter(
           (url) => !lists.on.includes(url)
@@ -472,6 +478,82 @@ describe("CatalogService: providers you turn on and off", () => {
     expect(lists.on).toEqual([]);
   });
 
+  it("keeps an off provider in Settings without fetching its models or mints until allowed", async () => {
+    const { catalog, lists, modelManager, deps } = setup();
+    lists.reviewed = [PUBLIC];
+    await catalog.refresh();
+    expect(catalog.providers()).toEqual([PUBLIC]);
+    expect(modelManager.fetchModels).not.toHaveBeenCalled();
+    expect(deps.mintDiscovery.discoverMints).not.toHaveBeenCalled();
+
+    await catalog.allowProvider(PUBLIC);
+    await catalog.refresh();
+    expect(modelManager.fetchModels).toHaveBeenCalledWith([PUBLIC], true, expect.any(Function));
+    expect(deps.mintDiscovery.discoverMints).toHaveBeenCalledWith([PUBLIC]);
+  });
+
+  it("does not repeat discovery for a provider configured at build time", async () => {
+    const { catalog, lists, modelManager, deps } = setup();
+    deps.extraProviders = [PUBLIC];
+    lists.on = [PUBLIC];
+    await catalog.refresh();
+    expect(modelManager.matchProviderUrlsByLabels).not.toHaveBeenCalled();
+    expect(modelManager.fetchModels).toHaveBeenCalledWith([PUBLIC], true, expect.any(Function));
+  });
+
+  it("keeps a flagged provider off even after a user previously allowed it", async () => {
+    const { catalog, lists, modelManager, deps } = setup();
+    lists.reviewed = [PUBLIC];
+    modelManager.matchProviderUrlsByLabels.mockResolvedValue({ matchedUrls: [PUBLIC] });
+    expect(await catalog.allowProvider(PUBLIC)).toBe(false);
+    expect(lists.on).toEqual([]);
+    expect(modelManager.matchProviderUrlsByLabels).toHaveBeenCalledWith(
+      expect.arrayContaining(["avoid", "blacklisted", "suspicious", "removed"]), [PUBLIC]
+    );
+
+    // A new review after the original choice must revoke it before discovery.
+    lists.on = [PUBLIC];
+    lists.reviewed = [];
+    await catalog.refresh();
+    expect(deps.discoveryAdapter.getDisabledProviders()).toContain(PUBLIC);
+    expect(modelManager.fetchModels).not.toHaveBeenCalled();
+  });
+
+  it("allows only the chosen provider, follows another tab and needs consent again after off", async () => {
+    const { catalog, lists, stamps, deps } = setup();
+    lists.reviewed = [PUBLIC, B];
+    await catalog.allowProvider(B);
+    expect(deps.discoveryAdapter.getDisabledProviders()).toEqual([PUBLIC]);
+    expect(stamps[B]).toBe(0);
+
+    const other = setup();
+    other.lists.reviewed = [PUBLIC, B];
+    other.deps.settings = deps.settings;
+    other.catalog.reloadProviders();
+    expect(other.lists.on).toEqual([B]);
+
+    // The SDK omits allowed providers from its next review result.
+    lists.reviewed = [PUBLIC];
+    catalog.setProviderOn(B, false);
+    other.catalog.reloadProviders();
+    expect(other.lists.on).toEqual([]);
+    catalog.allProvidersOn();
+    expect(deps.discoveryAdapter.getDisabledProviders()).toContain(B);
+  });
+
+  it("does not restore trust revoked by a tab still running the old app", async () => {
+    const { catalog, lists, saved, deps } = setup();
+    lists.reviewed = [B];
+    await catalog.allowProvider(B);
+    // Older tabs only write the off list.
+    saved.set(PROVIDERS_OFF, JSON.stringify([B]));
+    catalog.reloadProviders();
+    expect(lists.on).toEqual([]);
+
+    catalog.allProvidersOn();
+    expect(deps.discoveryAdapter.getDisabledProviders()).toContain(B);
+  });
+
   it("a provider trusted by hand (a test stack's) is trusted no longer once turned off", () => {
     const { catalog, lists } = setup();
     lists.on = [B];
@@ -496,7 +578,7 @@ describe("CatalogService: providers you turn on and off", () => {
     const { catalog, lists, saved } = setup();
     saved.set(PROVIDERS_OFF, JSON.stringify([B]));
 
-    catalog.reloadTurnedOff();
+    catalog.reloadProviders();
 
     expect(lists.off).toEqual([B]);
   });

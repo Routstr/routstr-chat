@@ -81,6 +81,7 @@ async function openSettings(page: Page, section: string) {
 
 export const v2 = {
   name: "v2",
+  openSettings,
 
   /** Until the boot mark has gone and the composer takes a message. */
   async open(page: Page, appUrl: string, path = "/") {

@@ -83,7 +83,7 @@ export const INDEX: [string, SettingsSection, string, string, string, string?][]
   ["Mints", "wallet", "g-mints", "mint ecash cashu add mint remove spent proofs", ""],
   ["Your instructions", "models", "g-instructions", "custom instructions system prompt personalize personalise style tone answers", "Every model reads these first, in every chat."],
   ["Favorite models", "models", "g-favs", "favourites star pinned browse catalogue catalog add models", "Favorites come first in the model menu."],
-  ["Providers", "models", "g-providers", "disable provider turn off routing", "Replies are routed to the providers that are on."],
+  ["Providers", "models", "g-providers", "enable disable provider turn on off routing", "Choose which providers can answer."],
   ["Your API keys", "keys", "g-keys", "api key create add top up refund delete rename key balance", "Create a key, top it up, refund it, rename it or delete it.", "refund top up rename delete create"],
   ["Sync chats", "sync", "r-syncchats", "backup cloud devices nostr encrypted", "Encrypted to your key and kept on your relays, so your other devices can read them."],
   ["Forget chats after 7 days", "sync", "r-forget", "auto delete autodelete retention", "Each time the app opens, chats with no new message for 7 days are deleted here and everywhere they are stored. Pinned chats are kept."],
