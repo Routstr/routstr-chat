@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/types/chat";
 import { createAttachments } from "../attachments";
+import type { StoredMessage } from "../ports";
 import { ChatService } from "../service";
 import {
   contents,
@@ -138,17 +139,22 @@ describe("ChatService: a save that never finishes", () => {
     }
   });
 
-  it("gives up on an answer's save after ten seconds and says so", async () => {
+  it("gives up on an answer's save after ten seconds and says so, until it lands", async () => {
     vi.useFakeTimers();
     try {
       const turn = await chat.send("c", "hello", model);
       await vi.advanceTimersByTimeAsync(0);
-      history.save.mockImplementationOnce(never);
+      let land = (_: StoredMessage) => {};
+      history.save.mockImplementationOnce(() => new Promise((done) => (land = done)));
       provider.answer("hi");
       await vi.advanceTimersByTimeAsync(10_000);
       expect(await turn.reply).toBeUndefined();
-      expect(turn.run.getSnapshot().warning).toMatch(/could not be saved: the signer did not answer/);
+      expect(turn.run.getSnapshot().unsaved).toMatch(/could not be saved: the signer did not answer/);
       expect(chat.asking("c")).toBe(false);
+      const saved = { role: "assistant", content: "hi", _eventId: "late", _prevId: "q" };
+      land(saved);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(turn.run.getSnapshot()).toMatchObject({ message: saved, unsaved: undefined });
     } finally {
       vi.useRealTimers();
     }
@@ -547,7 +553,7 @@ describe("ChatService: answer and payment are separate", () => {
 
     expect(await turn.reply).toBeUndefined();
     await turn.settled;
-    expect(turn.run.getSnapshot().warning).toContain("signer refused");
+    expect(turn.run.getSnapshot().unsaved).toContain("signer refused");
     expect(chat.asking("c")).toBe(false);
   });
 
@@ -572,11 +578,11 @@ describe("ChatService: answer and payment are separate", () => {
 
     chat.stop("c");
 
-    expect((await turn.reply)?.content).toBe("half an");
+    expect(await turn.reply).toMatchObject({ content: "half an", _ended: "stopped" });
     expect(provider.last.signal.aborted).toBe(true);
   });
 
-  it("writes no error into history, nor the words before it", async () => {
+  it("keeps the words before an error, said to have broken off, and no error", async () => {
     const turn = await chat.send("c", "Q1", model);
     await flush();
     provider.last.callbacks.onStreamingUpdate("The answer is ");
@@ -586,9 +592,20 @@ describe("ChatService: answer and payment are separate", () => {
     });
     provider.last.settle();
 
-    expect(await turn.reply).toBeUndefined();
-    expect(history.saves.map((s) => s.message.role)).toEqual(["user"]);
+    expect(await turn.reply).toMatchObject({ content: "The answer is ", _ended: "cut" });
+    expect(history.saves.map((s) => s.message.content)).toEqual(["Q1", "The answer is "]);
     expect(turn.run.getSnapshot().error).toContain("Insufficient balance");
+  });
+
+  it("saves nothing for a failure before any words", async () => {
+    const turn = await chat.send("c", "Q1", model);
+    await flush();
+    provider.last.callbacks.onStreamingUpdate("\n\n");
+    provider.last.callbacks.onMessageAppend({ role: "system", content: "Uncaught Error: no" });
+    provider.last.settle();
+
+    expect(await turn.reply).toBeUndefined();
+    expect(history.saves).toHaveLength(1);
   });
 });
 

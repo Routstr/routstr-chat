@@ -202,6 +202,7 @@ export function encodeMessage(
   if (message._prevId) tags.push(["e", message._prevId]);
   if (message.role === "assistant") {
     tags.push(["model", message._modelId || "unknown-model"]);
+    if (message._ended) tags.push(["ended", message._ended]);
   }
   return createPnsEvent(
     {
@@ -232,6 +233,7 @@ export function decodeMessage(event: NostrEvent, keys: PnsKeys): Entry | null {
     inner.tags.find((t: unknown) => Array.isArray(t) && t[0] === name)?.[1];
   const conversationId = tag("d");
   if (!conversationId) return null;
+  const ended = tag("ended");
   return {
     conversationId,
     message: {
@@ -241,6 +243,7 @@ export function decodeMessage(event: NostrEvent, keys: PnsKeys): Entry | null {
       _prevId: tag("e"),
       _createdAt: inner.created_at,
       _modelId: tag("model"),
+      ...((ended === "stopped" || ended === "cut") && { _ended: ended }),
     },
   };
 }

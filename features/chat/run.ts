@@ -34,6 +34,8 @@ export interface RunSnapshot {
   error?: string;
   /** Something the person should know that did not stop the answer. */
   warning?: string;
+  /** Why the answer is not on disk: this run holds the only copy. */
+  unsaved?: string;
 }
 
 export type RunCallbacks = Pick<
@@ -128,7 +130,11 @@ export class RequestRun {
   /** The answer is on disk: the run keeps that copy, which holds no file
    *  bytes, in place of the one it was sent. */
   saved(message: Message): void {
-    this.update({ message });
+    this.update({ message, unsaved: undefined });
+  }
+
+  notSaved(message: Message, unsaved: string): void {
+    this.update({ message, unsaved });
   }
 
   warn(warning: string): void {
@@ -173,8 +179,8 @@ export class RequestRun {
     if (isTerminal(this.snapshot.phase)) return;
     const { text } = this.snapshot;
     const partial =
-      phase !== "done" && text
-        ? { message: this.withThinking({ role: "assistant", content: text }) }
+      phase !== "done" && text.trim()
+        ? { message: this.withThinking({ role: "assistant", content: text, _ended: phase === "stopped" ? "stopped" : "cut" }) }
         : {};
     const took = phase === "failed" ? {} : { took: { startedAt: this.startedAt, firstAt: this.firstAt, endedAt: Date.now() } };
     this.update({ phase, ...this.thinkingDuration(), ...took, ...partial, ...result });

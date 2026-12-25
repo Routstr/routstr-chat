@@ -41,6 +41,8 @@ export interface Message {
   _prevId?: string;
   _createdAt?: number;
   _modelId?: string;
+  /** An answer that is not whole: you stopped it, or it broke off. */
+  _ended?: "stopped" | "cut";
   satsSpent?: number;
 }
 

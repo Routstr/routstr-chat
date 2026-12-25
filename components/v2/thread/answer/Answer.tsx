@@ -32,7 +32,6 @@ export const Answer = memo(function Answer({
   label,
   full,
   busy,
-  stopped,
   painted,
   onVersion,
   onRetry,
@@ -48,7 +47,6 @@ export const Answer = memo(function Answer({
   label: string;
   full: string;
   busy: boolean;
-  stopped?: boolean;
   /** a model that only makes pictures answered */
   painted?: boolean;
   onVersion: Go;
@@ -131,7 +129,7 @@ export const Answer = memo(function Answer({
           canRetry={!busy}
           onRetry={onRetry && (() => onRetry(index))}
           onRetryWith={onRetryWith && (() => onRetryWith(index))}
-          stopped={stopped}
+          ended={msg._ended}
         />
       </div>
     </article>

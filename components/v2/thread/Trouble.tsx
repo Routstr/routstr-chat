@@ -16,10 +16,9 @@ import { textOf } from "./content";
    The caret that carried the wait becomes the seam; the raw text only shows
    behind "Details". No warn colour on the words: a red retry reads as alarm. */
 
-type Kind = "stopped" | "lost" | "noanswer" | "busy" | "funds" | "declined" | "node" | "unknown";
+type Kind = "stopped" | "lost" | "unsaved" | "noanswer" | "busy" | "funds" | "declined" | "node" | "unknown";
 
 export const DECLINED = /denied due to content filtering/i;
-export const isStopped = (m: Message) => m.role === "system" && /^Generation stopped/i.test(textOf(m.content).trim());
 /** A question with no answer and nothing said about it: the page asking it closed first (a
  *  reload, a crash), and what its request said went with that page. */
 export const UNANSWERED: Message = { role: "system", content: "No answer was kept for this question." };
@@ -28,6 +27,7 @@ export const kindOf = (raw: string): Kind => {
   const t = raw.trim();
   if (/^Generation stopped/i.test(t)) return "stopped";
   if (t === UNANSWERED.content) return "lost";
+  if (/^The answer could not be saved/.test(t)) return "unsaved";
   if (Object.values<string>(NODE_SAYS).includes(t)) return "node";
   // a dropped connection reads as the SDK's refund step failing ("returned -1"): no answer came back
   if (/did not respond|timed? ?out|no response|returned -1|network error/i.test(t)) return "noanswer";
@@ -62,13 +62,17 @@ export default function Trouble({
   isLast,
   label,
   model,
+  kept,
   onEdit,
 }: {
   msgs: Message[];
+  /** The depth a new answer takes. */
   index: number;
   isLast: boolean;
   label: string;
   model: string;
+  /** The words that arrived before it stand above this. */
+  kept?: boolean;
   /** Opens one of your messages for editing. */
   onEdit: (index: number) => void;
 }) {
@@ -123,8 +127,8 @@ export default function Trouble({
   // the SDK pays from one mint the provider takes: the sats may be elsewhere, or split
   const elsewhere = /No funded mint accepted by/i.test(raw);
   const fullest = /largest (?:accepted )?mint balance: (\d+)/i.exec(raw)?.[1];
-  let head = "Something went wrong.";
-  let sub: React.ReactNode = "The request stopped before an answer came back.";
+  let head = kept ? "The answer broke off." : "Something went wrong.";
+  let sub: React.ReactNode = kept ? "The words that arrived are kept." : "The request stopped before an answer came back.";
   let prime: React.ReactNode = canAct && (
     <button type="button" className="la-act la-prime" onClick={tryAgain}>
       <Icon name="retry" />
@@ -140,6 +144,10 @@ export default function Trouble({
         Switch model
       </button>
     );
+  } else if (kind === "unsaved") {
+    head = "This answer is not saved.";
+    sub = "Copy it if you need it. It is gone once you ask anything more or close this page.";
+    prime = null;
   } else if (kind === "node") {
     const cut = raw.indexOf(". ") + 1 || raw.length;
     head = raw.slice(0, cut);
@@ -158,9 +166,11 @@ export default function Trouble({
         </button>
       );
     }
-  } else if (kind === "noanswer" || many) {
-    head = "The provider did not answer.";
-    sub = many ? `No reply after ${spell(msgs.length)} tries. Another model may answer sooner.` : "Any sats it held come back to your wallet on their own.";
+  } else if (kind === "noanswer" || many || (kept && kind === "unknown")) {
+    if (!kept) {
+      head = "The provider did not answer.";
+      sub = many ? `No reply after ${spell(msgs.length)} tries. Another model may answer sooner.` : "Any sats it held come back to your wallet on their own.";
+    }
     second = canAct && (
       <button type="button" className="la-act" onClick={switchModel}>
         Switch model
@@ -228,7 +238,7 @@ export default function Trouble({
   }
   const rows = many ? tries(msgs) : [];
   const moreLabel = many ? `${open ? "Hide" : "Show"} the ${spell(msgs.length)} tries` : "Details";
-  const showMore = many || kind === "unknown";
+  const showMore = many || kind === "unknown" || kind === "unsaved";
 
   return (
     <div className={`rd-msg rd-ai rd-sys la${isLast ? " is-last" : ""}`} role="alert">

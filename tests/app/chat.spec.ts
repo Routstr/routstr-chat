@@ -48,6 +48,34 @@ test("a question whose reply was cut off by a reload can be asked again", async 
   await expect(page.getByText("No answer was kept.")).toHaveCount(0);
 });
 
+// what arrived before Stop stays, with its mark, whatever is asked again after it
+test("a stopped answer says so after a reload, and nothing about a retry of the answer before it", async ({ page, context, kit, appUrl }) => {
+  await v2.open(page, appUrl);
+  await seedKitProvider(page, kit.coreUrl, "kit-cheap");
+  await v2.fund(page, appUrl, await kit.mintToken(300));
+  await v2.send(page, "[kit:usage=10,10] first");
+  await v2.waitReplyText(page, "Echo: first");
+  await v2.waitIdle(page);
+  await v2.send(page, `[kit:chunk=250] [kit:usage=10,10] ${Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ")}`);
+  await v2.waitReplyText(page, "Echo: w0 w1");
+  await v2.stop(page);
+  await v2.waitIdle(page);
+
+  await context.route("**/v1/chat/completions", (route) => route.abort());
+  const answers = page.locator("article.rd-ai");
+  const asked = page.waitForRequest("**/v1/chat/completions");
+  await answers.first().getByRole("button", { name: "Try again", exact: true }).click();
+  await asked;
+  await v2.waitIdle(page);
+  await expect(page.locator(".la-trouble")).toHaveCount(0);
+
+  await page.reload();
+  await v2.ready(page);
+  await expect(answers).toHaveCount(2);
+  await expect(answers.last()).toContainText("Echo: w0 w1");
+  await expect(answers.last()).toContainText("stopped");
+});
+
 // a copy of the tab while a reply streams (the browser copies the tab's sessionStorage): the copy
 // never says that reply was lost, so it offers no Try again that would pay for it twice
 test("a copied tab never says a reply still coming in the first tab was lost", async ({ page, context, kit, appUrl }) => {

@@ -34,8 +34,8 @@ const askingLock = (turn: string) => `routstr-chat-asking:${turn}`;
 
 export interface Turn {
   run: RequestRun;
-  /** The answer on disk, or undefined when none arrived, the run failed or
-   *  it could not be saved. */
+  /** The answer on disk, or undefined when no words arrived or it could not be
+   *  saved (the run keeps it then). */
   reply: Promise<StoredMessage | undefined>;
   /** The payment finished: the account's payment lock is released. */
   settled: Promise<void>;
@@ -293,22 +293,22 @@ export class ChatService {
     model: ChatModel,
     claim: AbortController
   ): Promise<StoredMessage | undefined> {
-    const { message, phase } = run.getSnapshot();
-    if (!message || phase === "failed") return undefined;
+    const { message } = run.getSnapshot();
+    if (!message) return undefined;
     try {
       // Stop ends a slow file upload; the copy on this device is kept
       const kept = await this.deps.attachments.forSave(message, claim.signal);
-      const saved = await saving(
-        this.deps.history.save(conversationId, {
-          ...kept,
-          _prevId: parentId,
-          _modelId: model.id,
-        })
-      );
-      run.saved(saved);
-      return saved;
+      const save = this.deps.history.save(conversationId, {
+        ...kept,
+        _prevId: parentId,
+        _modelId: model.id,
+      });
+      // one that lands after the wait counts too
+      save.then((saved) => run.saved(saved), () => {});
+      return await saving(save);
     } catch (error) {
-      run.warn(
+      run.notSaved(
+        { ...message, _modelId: model.id },
         `The answer could not be saved: ${error instanceof Error ? error.message : String(error)}`
       );
       return undefined;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReplyTime } from "@/features/chat/view";
+import type { Message } from "@/types/chat";
 import { Icon } from "../../icons";
 import { CopyTool } from "../atoms/CopyTool";
 import { Vers } from "../atoms/Vers";
@@ -20,7 +21,7 @@ export function Strip({
   canRetry,
   onRetry,
   onRetryWith,
-  stopped,
+  ended,
 }: {
   text: string;
   versions?: { at: number; of: number; go: (d: -1 | 1) => void };
@@ -33,7 +34,7 @@ export function Strip({
   canRetry: boolean;
   onRetry?: () => void;
   onRetryWith?: () => void;
-  stopped?: boolean;
+  ended?: Message["_ended"];
 }) {
   const [turning, setTurning] = useState(false);
   const [open, setOpen] = useState(false);
@@ -43,11 +44,12 @@ export function Strip({
     setOpen(false);
     if (back) btn.current?.focus();
   }, []);
+  const how = ended && (ended === "cut" ? "broke off" : "stopped");
   const said = (
     <>
-      {stopped && (
+      {how && (
         <>
-          stopped
+          {how}
           {(roll || cost) && <span className="stop-dot"> · </span>}
         </>
       )}
@@ -99,7 +101,7 @@ export function Strip({
             className="rd-cost rd-cost-btn"
             aria-expanded={open}
             aria-controls={open ? receipt : undefined}
-            aria-label={[stopped && "stopped", roll ? costLabel(roll) : cost, "about this answer"].filter(Boolean).join(", ")}
+            aria-label={[how, roll ? costLabel(roll) : cost, "about this answer"].filter(Boolean).join(", ")}
             onClick={() => setOpen(!open)}
           >
             {said}

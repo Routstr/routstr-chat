@@ -15,15 +15,19 @@ describe("the notes after a chat's last message", () => {
     expect(texts([run("failed", { error: "a" }), run("failed", { error: "b" })])).toEqual(["a", "b"]);
   });
 
-  it("starts over once a request answers", () => {
+  it("starts over once a request answers, or brings a part", () => {
     const answered = run("done", { message: { role: "assistant", content: "hi", _eventId: "e1" } });
     expect(texts([run("failed", { error: "a" }), answered])).toEqual([]);
     expect(texts([run("failed", { error: "a" }), answered, run("failed", { error: "b" })])).toEqual(["b"]);
+    const cut = run("failed", { error: "a", message: { role: "assistant", content: "h", _ended: "cut" } });
+    expect(texts([cut, run("failed", { error: "b" })])).toEqual(["b"]);
   });
 
   it("says when an answer came but could not be saved, and nothing for a saved one with a warning", () => {
-    const warning = "The answer could not be saved: disk full";
-    expect(texts([run("done", { warning, message: { role: "assistant", content: "hi" } })])).toEqual([warning]);
+    const unsaved = "The answer could not be saved: disk full";
+    const warning = "The payment did not finish cleanly (disk full).";
+    expect(texts([run("done", { unsaved, warning, message: { role: "assistant", content: "hi" } })])).toEqual([unsaved]);
+    expect(texts([run("stopped", { unsaved, message: { role: "assistant", content: "hi" } })])).toEqual([unsaved]);
     expect(texts([run("done", { warning: "Some attachments could not be loaded and were left out.", message: { role: "assistant", content: "hi", _eventId: "e1" } })])).toEqual([]);
   });
 });
