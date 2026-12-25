@@ -65,6 +65,34 @@ describe("HistoryStore", () => {
     expect(path(store, "c1")).toEqual(["u1", "a1c"]);
   });
 
+  it("leaves the chat on a whole answer when a try again ends half way, as a reload would", () => {
+    const answer = (id: string, _modelId: string, at: number, _ended?: "cut" | "stopped"): Stored => ({
+      ...msg(id, "assistant", "u1", at),
+      _modelId,
+      ...(_ended && { _ended }),
+    });
+    /** Where the chat goes on from once `half` is written while on `on`, and after a reload. */
+    const goesOnFrom = (answers: Stored[], on: string, half: Stored) => {
+      const store = new HistoryStore(() => {});
+      store.ingest(chat("c1", [msg("u1", "user", ROOT_ID, 100), ...answers]));
+      store.selectVersion("c1", 1, on);
+      store.ingest(chat("c1", [half]));
+      store.show("c1", half._eventId);
+      const reloaded = new HistoryStore(() => {});
+      reloaded.ingest(chat("c1", [msg("u1", "user", ROOT_ID, 100), ...answers, half]));
+      return [path(store, "c1")[1], path(reloaded, "c1")[1]];
+    };
+    const [a, b, c] = [answer("a", "ma", 103), answer("b", "mb", 101), answer("c", "mc", 102)];
+
+    // the model it was on, tried again: another's whole one, never its own half or older one
+    expect(goesOnFrom([b, a], "a", answer("a2", "ma", 104, "cut"))).toEqual(["b", "b"]);
+    expect(goesOnFrom([b, a], "a", answer("a2", "ma", 104, "stopped"))).toEqual(["b", "b"]);
+    // another model tried again: the one picked stays
+    expect(goesOnFrom([b, c, a], "b", answer("a2", "ma", 104, "cut"))).toEqual(["b", "c"]);
+    // one model alone: its newest try shows
+    expect(goesOnFrom([a], "a", answer("a2", "ma", 104, "cut"))).toEqual(["a2", "a2"]);
+  });
+
   it("notifies once per burst and keeps other chats' snapshots", () => {
     const listener = vi.fn();
     const store = new HistoryStore(listener);

@@ -99,17 +99,19 @@ export function buildThread(
   return slots;
 }
 
-/** The sibling whose line was written to last; the newer on a tie. An answer
- *  that broke off or was stopped, with nothing under it, comes after another
- *  model's whole one. */
+/** The sibling whose line was written to last; the newer on a tie. Of a model's
+ *  tries only its newest counts, and one that broke off or was stopped only while
+ *  no other model's is whole. One the chat went on under always counts. */
 function latestLine(
   siblings: Stored[],
   lastWritten: ReadonlyMap<string, number>,
   children: ReadonlyMap<string, Stored[]>
 ): number {
-  const behind = (m: Stored) =>
-    m._ended && !children.has(m._eventId) && siblings.some((o) => !o._ended && o._modelId !== m._modelId);
-  const writtenAt = (m: Stored) => (behind(m) ? 0 : (lastWritten.get(m._eventId) ?? 0));
+  const wentOn = (m: Stored) => children.has(m._eventId);
+  const tries = siblings.filter((m, i) => wentOn(m) || !siblings.slice(i + 1).some((o) => o._modelId === m._modelId));
+  const counts = (m: Stored) =>
+    tries.includes(m) && (!m._ended || wentOn(m) || !tries.some((o) => !o._ended && o._modelId !== m._modelId));
+  const writtenAt = (m: Stored) => (counts(m) ? (lastWritten.get(m._eventId) ?? 0) : -1);
   let best = 0;
   siblings.forEach((m, i) => {
     if (writtenAt(m) >= writtenAt(siblings[best])) best = i;

@@ -701,14 +701,6 @@ describe("ChatService: several models at once", () => {
 
     expect(half).toMatchObject({ content: "half", _ended: "cut", _modelId: "m" });
     expect(history.branch("c").at(-1)?._eventId).toBe(whole?._eventId);
-
-    // tried again and broken off again, it is still not the one gone on from
-    const again = await chat.retry("c", 1, model);
-    await flush();
-    provider.calls[2].callbacks.onStreamingUpdate("half again");
-    provider.calls[2].fail(new Error("network error"));
-    expect(await again.replies[0]).toMatchObject({ content: "half again", _ended: "cut" });
-    expect(history.branch("c").at(-1)?._eventId).toBe(whole?._eventId);
   });
 
   it("goes on from the answer that was whole when Stop ended the others", async () => {

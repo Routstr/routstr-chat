@@ -120,19 +120,28 @@ export class HistoryStore {
   selectVersion(conversationId: string, depth: number, key: string): void {
     const record = this.records.get(conversationId);
     if (!record || record.selected.get(depth) === key) return;
-    record.selected = new Map(record.selected).set(depth, key);
-    record.slots = undefined;
-    this.onChange();
+    this.pick(record, depth, key);
   }
 
-  /** Shows a message just written here, even where an older version was picked. */
+  /** Shows a message just written here, even where an older version was picked.
+   *  A half answer moves the chat off its own model's older ones only: where it
+   *  goes on from then is `buildThread`'s to say, the same as after a reload. */
   show(conversationId: string, eventId: string): void {
-    const depth = this.getThread(conversationId)?.findIndex((slot) =>
-      slot.keys.includes(eventId)
-    );
-    if (depth !== undefined && depth !== -1) {
-      this.selectVersion(conversationId, depth, eventId);
-    }
+    const slots = this.getThread(conversationId) ?? [];
+    const depth = slots.findIndex((slot) => slot.keys.includes(eventId));
+    if (depth === -1) return;
+    const { keys, versions, displayed } = slots[depth];
+    const message = versions[keys.indexOf(eventId)];
+    if (!message._ended) this.selectVersion(conversationId, depth, eventId);
+    else if (displayed._ended || displayed._modelId === message._modelId) this.pick(this.records.get(conversationId)!, depth);
+  }
+
+  private pick(record: Record, depth: number, key?: string): void {
+    record.selected = new Map(record.selected);
+    if (key) record.selected.set(depth, key);
+    else record.selected.delete(depth);
+    record.slots = undefined;
+    this.onChange();
   }
 
   /** Every conversation, newest first. */
