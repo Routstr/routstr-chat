@@ -1,7 +1,7 @@
 import type { Conversation, Message } from "@/types/chat";
 import type { FakeHistory, FakeHistoryHooks } from "@/components/v2/lab/FakeChat";
 import type { SyncOutcome } from "@/features/history/service";
-import type { Stored } from "@/features/history/codec";
+import type { NewLink, SharedLink, Stored } from "@/features/history/codec";
 import { ROOT_ID } from "@/features/history/codec";
 import { buildThread, type StoredMessage, type ThreadSlot } from "@/features/history/thread";
 
@@ -17,6 +17,8 @@ class LabHistory {
   private saved = 0;
   private told = "";
   private views = new Map<string, { messages: Conversation["messages"]; picks: Map<number, string>; slots: ThreadSlot[] }>();
+  // links made here, for this page only
+  private shares: SharedLink[] = [];
 
   constructor(private hooks: FakeHistoryHooks) {}
 
@@ -66,6 +68,13 @@ class LabHistory {
   remove = async (id: string) => this.hooks.remove(id);
   rename = async (id: string, title: string) => this.hooks.rename(id, title);
   pin = async (id: string, pinned: boolean) => this.hooks.pin(id, pinned);
+  getShares = () => this.shares;
+  keepShare = async (hash: string, link: NewLink | null) => {
+    const others = this.shares.filter((s) => s.hash !== hash);
+    const at = Math.floor(Date.now() / 1000);
+    this.shares = link ? [{ hash, ...link, stopped: false, eventId: `share-${at}`, createdAt: at }, ...others] : others;
+    this.listeners.forEach((listener) => listener());
+  };
   sync = async (): Promise<SyncOutcome> => {
     await this.hooks.sync();
     return "ok";

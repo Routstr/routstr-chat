@@ -1,55 +1,84 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReplyTime } from "@/features/chat/view";
+import type { Message } from "@/types/chat";
 import { Icon } from "../../icons";
 import { CopyTool } from "../atoms/CopyTool";
 import { Vers } from "../atoms/Vers";
 import { useReducedMotion } from "../../motion";
 import { costLabel } from "../atoms/helpers";
+import { Receipt } from "./Receipt";
 
 export function Strip({
   text,
   versions,
   cost,
   roll,
+  time,
+  pictures,
   model,
   canRetry,
   onRetry,
   onRetryWith,
-  stopped,
+  ended,
 }: {
   text: string;
   versions?: { at: number; of: number; go: (d: -1 | 1) => void };
   cost?: string;
   roll?: number;
+  /** how this answer came, when this browser asked for it */
+  time?: ReplyTime;
+  pictures: boolean;
   model: string;
   canRetry: boolean;
-  onRetry: () => void;
+  onRetry?: () => void;
   onRetryWith?: () => void;
-  stopped?: boolean;
+  ended?: Message["_ended"];
 }) {
   const [turning, setTurning] = useState(false);
+  const [open, setOpen] = useState(false);
+  const receipt = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = useCallback((back?: boolean) => {
+    setOpen(false);
+    if (back) btn.current?.focus();
+  }, []);
+  const how = ended && (ended === "cut" ? "broke off" : "stopped");
+  const said = (
+    <>
+      {how && (
+        <>
+          {how}
+          {(roll || cost) && <span className="stop-dot"> · </span>}
+        </>
+      )}
+      {roll ? <RollingCost value={roll} /> : cost}
+    </>
+  );
   return (
     <div className="rd-strip">
       {versions && versions.of > 1 && <Vers {...versions} />}
       <div className="rd-tools">
         <CopyTool text={text} />
-        <button
-          type="button"
-          className={`rd-tool${turning ? " is-turning" : ""}`}
-          onClick={(e) => {
-            const keys = e.currentTarget.matches(":focus-visible");
-            setTurning(true);
-            window.setTimeout(() => setTurning(false), 440);
-            onRetry();
-            if (keys) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true }));
-          }}
-          disabled={!canRetry}
-          aria-label="Try again"
-          data-tip="Try again"
-        >
-          <Icon name="retry" />
-        </button>
+        {onRetry && (
+          <button
+            type="button"
+            className={`rd-tool${turning ? " is-turning" : ""}`}
+            onClick={(e) => {
+              const keys = e.currentTarget.matches(":focus-visible");
+              setTurning(true);
+              window.setTimeout(() => setTurning(false), 440);
+              onRetry();
+              if (keys) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".island textarea")?.focus({ preventScroll: true }));
+            }}
+            disabled={!canRetry}
+            aria-label="Try again"
+            data-tip="Try again"
+          >
+            <Icon name="retry" />
+          </button>
+        )}
         {onRetryWith && (
           <button
             type="button"
@@ -65,16 +94,24 @@ export function Strip({
       </div>
       <p className="rd-sum">
         <span className="rd-model">{model}</span>
-        <span className="rd-cost">
-          {stopped && (
-            <>
-              stopped
-              {(roll || cost) && <span className="stop-dot"> · </span>}
-            </>
-          )}
-          {roll ? <RollingCost value={roll} /> : cost}
-        </span>
+        {time ? (
+          <button
+            ref={btn}
+            type="button"
+            className="rd-cost rd-cost-btn"
+            aria-expanded={open}
+            aria-controls={open ? receipt : undefined}
+            aria-label={[how, roll ? costLabel(roll) : cost, "about this answer"].filter(Boolean).join(", ")}
+            onClick={() => setOpen(!open)}
+          >
+            {said}
+            <Icon name="info" />
+          </button>
+        ) : (
+          <span className="rd-cost">{said}</span>
+        )}
       </p>
+      {open && time && <Receipt id={receipt} anchor={btn} time={time} pictures={pictures} onClose={close} />}
     </div>
   );
 }

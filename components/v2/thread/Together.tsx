@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { MOST_MODELS, useRunOf, type RequestRun } from "@/features/chat/view";
+import { MOST_MODELS, useRunOf, type ReplyTime, type RequestRun } from "@/features/chat/view";
 import type { ThreadSlot } from "@/features/history/view";
 import { Answer } from "./answer/Answer";
 import type { Go } from "./atoms/helpers";
@@ -27,7 +27,7 @@ export interface Column {
   run?: RequestRun;
 }
 
-const noFold = () => {};
+const still = () => {};
 
 /** An answer's place as columns: one for each model that answered it or is
  *  asked it now, when two to MOST_MODELS are (a model that failed keeps its
@@ -48,6 +48,7 @@ export function columnsOf(slot: ThreadSlot, runs: readonly RequestRun[]): Column
 export function Together({
   depth,
   columns,
+  times,
   lit,
   decided,
   first,
@@ -68,6 +69,8 @@ export function Together({
 }: {
   depth: number;
   columns: Column[];
+  /** How each answer came, by its event id. */
+  times: Readonly<Record<string, ReplyTime>>;
   /** The answer the chat goes on from. */
   lit?: string;
   /** The chat has gone on from it, or will with its model alone. */
@@ -97,6 +100,7 @@ export function Together({
   // one at a time: the one you tapped, else the one answering again, else the one the chat goes on from
   const at = (model?: string) => columns.findIndex((c) => c.model === model);
   const shownAt = [at(seen), at(first), litAt, 0].find((i) => i !== -1);
+  const noRoom = columns.filter((c) => c.shown).length >= MOST_MODELS;
   return (
     <section
       className={`rd-together${isLast ? " is-last" : ""}`}
@@ -129,6 +133,7 @@ export function Together({
               <Answer
                 key={c.shown._eventId}
                 msg={c.shown}
+                time={times[c.shown._eventId]}
                 index={depth}
                 depth={depth}
                 vAt={c.at + 1}
@@ -144,7 +149,7 @@ export function Together({
               />
             )}
             {c.run && (
-              <LiveColumn run={c.run} depth={depth} label={nameOf(c.model)} full={fullOf(c.model)} prompt={prompt} stored={!live} over={!busy}
+              <LiveColumn run={c.run} shown={c.shown?._eventId} depth={depth} label={nameOf(c.model)} full={fullOf(c.model)} painted={paints(c.model)} prompt={prompt} stored={!live} over={!busy} noRoom={noRoom}
                 onRetry={() => onRetry(depth, c.model)} onEdit={onEdit} />
             )}
             {c.shown && (
@@ -160,19 +165,30 @@ export function Together({
   );
 }
 
-/** A model still answering, done and waiting for the others, or, once the
- *  turn is `over`, one whose answer was not kept: why, as a turn says it, and
- *  another try of this model. Under a `stored` answer, as a try again of it,
- *  until its own answer is kept. */
-function LiveColumn({ run, depth, label, full, prompt, stored, over, onRetry, onEdit }: {
-  run: RequestRun; depth: number; label: string; full: string; prompt: string; stored: boolean; over: boolean; onRetry: () => void; onEdit: (index: number) => void;
+/** A model still answering, done and waiting for the others, or, once its
+ *  answer ended, what the answer on screen (`shown`) does not say: why it broke
+ *  off or was not kept, the words history could not take, and another try of
+ *  this model. Under a `stored` answer, as a try again of it, until its own
+ *  answer is kept. */
+function LiveColumn({ run, shown, depth, label, full, painted, prompt, stored, over, noRoom, onRetry, onEdit }: {
+  run: RequestRun; shown?: string; depth: number; label: string; full: string; painted: boolean; prompt: string; stored: boolean; over: boolean; noRoom: boolean; onRetry: () => void; onEdit: (index: number) => void;
 }) {
   const snapshot = useRunOf(run);
-  if (stored && snapshot?.message?._eventId) return null;
-  if (snapshot && (snapshot.phase === "failed" || (over && !snapshot.message?._eventId))) {
+  const message = snapshot?.message;
+  const kept = message?._eventId;
+  const cut = message?._ended === "cut";
+  if (stored && kept && !(cut && kept === shown)) return null;
+  if (snapshot && (snapshot.phase === "failed" || (over && !kept))) {
     const said = notesOf([snapshot]);
     const msgs = said.length ? said : [{ role: "system" as const, content: snapshot.error ?? "No answer came." }];
-    return <Trouble msgs={msgs} index={depth} isLast={over} label={label} model={full} onEdit={onEdit} onRetry={onRetry} />;
+    return (
+      <>
+        {message && !(kept && kept === shown) && (
+          <Answer msg={message} index={depth} depth={depth} vAt={1} vOf={1} isLast={over} busy={!over} label={label} full={full} painted={painted} onVersion={still} onRetry={onRetry} />
+        )}
+        <Trouble msgs={msgs} index={depth} isLast={over} label={label} model={full} kept={cut} noRoom={noRoom} onEdit={onEdit} onRetry={onRetry} />
+      </>
+    );
   }
-  return <Live run={run} label={label} prompt={prompt} makesImages={false} onFold={noFold} />;
+  return <Live run={run} label={label} prompt={prompt} makesImages={false} onFold={still} />;
 }

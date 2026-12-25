@@ -8,6 +8,7 @@ const KIND_TITLE = 20002;
 // (main reads only 20001 and passes over the rest)
 const KIND_PIN = 20003;
 const KIND_INSTRUCTIONS = 20004;
+const KIND_SHARE = 20005;
 
 /** The parent every first question points at. */
 export const ROOT_ID = "0".repeat(64);
@@ -129,6 +130,59 @@ export function decodeInstructions(event: NostrEvent, keys: PnsKeys): Instructio
   return { text: inner.content, eventId: event.id, createdAt: inner.created_at };
 }
 
+/** A chat shared by link, with the key its copy was put up with, so it can be
+ *  taken down from any device; the newest says whether it still is. */
+export interface SharedLink {
+  hash: string;
+  link: string;
+  title: string;
+  deleteKey: string;
+  servers: string[];
+  stopped: boolean;
+  eventId: string;
+  createdAt: number;
+}
+
+export type NewLink = Pick<SharedLink, "link" | "title" | "deleteKey" | "servers">;
+
+export function encodeShare(
+  hash: string,
+  link: NewLink | null,
+  author: string,
+  createdAt: number,
+  keys: PnsKeys
+): NostrEvent {
+  return createPnsEvent(
+    {
+      kind: KIND_SHARE,
+      pubkey: author,
+      created_at: createdAt,
+      tags: [
+        ["d", hash],
+        ["client", "routstr-chat"],
+      ],
+      // a stopped link keeps nothing: its key took the copy down
+      content: link ? JSON.stringify({ link: link.link, title: link.title, deleteKey: link.deleteKey, servers: link.servers }) : "",
+    },
+    keys
+  );
+}
+
+export function decodeShare(event: NostrEvent, keys: PnsKeys): SharedLink | null {
+  const inner = decryptPnsEvent(event, keys);
+  if (inner?.kind !== KIND_SHARE) return null;
+  const hash = tagOf(inner, "d");
+  if (!hash) return null;
+  const at = { hash, eventId: event.id, createdAt: inner.created_at };
+  if (!inner.content) return { ...at, link: "", title: "", deleteKey: "", servers: [], stopped: true };
+  try {
+    const { link, title, deleteKey, servers } = JSON.parse(inner.content);
+    return { ...at, link, title, deleteKey, servers, stopped: false };
+  } catch {
+    return null;
+  }
+}
+
 const tagOf = (inner: { tags?: unknown }, name: string): string | undefined =>
   Array.isArray(inner.tags) ? inner.tags.find((t: unknown) => Array.isArray(t) && t[0] === name)?.[1] : undefined;
 
@@ -148,6 +202,7 @@ export function encodeMessage(
   if (message._prevId) tags.push(["e", message._prevId]);
   if (message.role === "assistant") {
     tags.push(["model", message._modelId || "unknown-model"]);
+    if (message._ended) tags.push(["ended", message._ended]);
   }
   return createPnsEvent(
     {
@@ -178,6 +233,7 @@ export function decodeMessage(event: NostrEvent, keys: PnsKeys): Entry | null {
     inner.tags.find((t: unknown) => Array.isArray(t) && t[0] === name)?.[1];
   const conversationId = tag("d");
   if (!conversationId) return null;
+  const ended = tag("ended");
   return {
     conversationId,
     message: {
@@ -187,6 +243,7 @@ export function decodeMessage(event: NostrEvent, keys: PnsKeys): Entry | null {
       _prevId: tag("e"),
       _createdAt: inner.created_at,
       _modelId: tag("model"),
+      ...((ended === "stopped" || ended === "cut") && { _ended: ended }),
     },
   };
 }

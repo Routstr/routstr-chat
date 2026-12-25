@@ -8,7 +8,7 @@ import type {
   PayRequest,
   StoredMessage,
 } from "./ports";
-import type { ReplyCosts } from "./costs";
+import type { ReplyCosts, ReplyTimes } from "./costs";
 import { instructed } from "./question";
 import { RequestRun, type Transport } from "./run";
 
@@ -21,6 +21,7 @@ interface ChatDeps {
   attachments: Attachments;
   pay: Pay;
   costs: Pick<ReplyCosts, "record" | "set">;
+  times: Pick<ReplyTimes, "record">;
   /** This tab's own storage (sessionStorage): the turns it has open outlive its page, so a
    *  reload knows which one the page left (a reload, a phone closing the tab). */
   tab: Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -35,8 +36,8 @@ const askingLock = (turn: string) => `routstr-chat-asking:${turn}`;
 export interface Turn {
   /** One run for each model asked, in the order asked. */
   runs: RequestRun[];
-  /** Each answer on disk, or undefined when none arrived, the run failed or
-   *  it could not be saved. */
+  /** Each answer on disk, or undefined when no words arrived or it could not
+   *  be saved (its run keeps it then). */
   replies: Promise<StoredMessage | undefined>[];
   /** The payment finished: the account's payment lock is released. */
   settled: Promise<void>;
@@ -254,7 +255,7 @@ export class ChatService {
       runs.map((run, i) => run.start(transports[i]))
     ).then(() => {});
     // the conversation is held until every answer is saved; then it goes on
-    // from the first model asked, whichever answered last
+    // from the first model asked whose answer is whole, whichever answered last
     const saved: (StoredMessage | undefined)[] = [];
     let unsaved = runs.length;
     const replies = runs.map((run, i) =>
@@ -263,7 +264,8 @@ export class ChatService {
         .then((reply) => (saved[i] = reply))
         .finally(() => {
           if (--unsaved > 0) return;
-          if (runs.length > 1 && saved[0]) this.deps.history.show(conversationId, saved[0]._eventId);
+          const first = saved.find((reply) => reply && reply._ended !== "cut") ?? saved.find(Boolean);
+          if (runs.length > 1 && first) this.deps.history.show(conversationId, first._eventId);
           this.release(conversationId);
         })
     );
@@ -278,7 +280,12 @@ export class ChatService {
     runs.forEach((run, i) => {
       void Promise.all([settled, replies[i]])
         .then(([, saved]) => {
-          const { requestId, sats } = run.getSnapshot();
+          const { requestId, sats, took } = run.getSnapshot();
+          if (saved && took) {
+            this.deps.times
+              .record(saved._eventId, took, requestId)
+              .catch((error) => console.warn("Could not record how a reply came", error));
+          }
           if (saved && sats !== undefined) return this.deps.costs.set(saved._eventId, sats);
           if (saved && requestId) {
             return this.deps.costs.record(saved._eventId, requestId, sent);
@@ -339,22 +346,22 @@ export class ChatService {
     model: ChatModel,
     claim: AbortController
   ): Promise<StoredMessage | undefined> {
-    const { message, phase } = run.getSnapshot();
-    if (!message || phase === "failed") return undefined;
+    const { message } = run.getSnapshot();
+    if (!message) return undefined;
     try {
       // Stop ends a slow file upload; the copy on this device is kept
       const kept = await this.deps.attachments.forSave(message, claim.signal);
-      const saved = await saving(
-        this.deps.history.save(conversationId, {
-          ...kept,
-          _prevId: parentId,
-          _modelId: model.id,
-        })
-      );
-      run.saved(saved);
-      return saved;
+      const save = this.deps.history.save(conversationId, {
+        ...kept,
+        _prevId: parentId,
+        _modelId: model.id,
+      });
+      // one that lands after the wait counts too
+      save.then((saved) => run.saved(saved), () => {});
+      return await saving(save);
     } catch (error) {
-      run.warn(
+      run.notSaved(
+        { ...message, _modelId: model.id },
         `The answer could not be saved: ${error instanceof Error ? error.message : String(error)}`
       );
       return undefined;

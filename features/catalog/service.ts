@@ -32,6 +32,10 @@ export interface Job {
 
 export interface CatalogDeps {
   discoveryAdapter: DiscoveryAdapter;
+  /** Already trusted by the deployment, independent of device choices. */
+  extraProviders: string[];
+  /** The SDK's disabled list before this device's choices. */
+  reviewedOff(): string[];
   modelManager: ModelManager;
   providerManager: ProviderManager;
   mintDiscovery: Pick<MintDiscovery, "discoverMints">;
@@ -48,13 +52,14 @@ export interface CatalogDeps {
   /** Calls `listener` when routing changes between passes: a provider
    *  cooling down after failures, or one turned on or off. */
   changes(listener: () => void): () => void;
-  /** Where the providers you turned off are kept on this device. */
+  /** Provider choices on this device. */
   settings: Pick<Storage, "getItem" | "setItem">;
   route: Route;
 }
 
-/** The providers you turned off, on this device (localStorage). */
+/** Device choices, shared between tabs. */
 export const PROVIDERS_OFF = "providers_off";
+export const PROVIDERS_ON = "providers_on";
 
 export interface CatalogSnapshot {
   models: Model[];
@@ -64,7 +69,7 @@ export interface CatalogSnapshot {
   /** Providers that are off: by you, or by Routstr's reviews. Never ranked,
    *  never paid. */
   off: string[];
-  /** The ones you turned off. */
+  /** Providers off by your choice alone, safe to restore together. */
   turnedOff: string[];
 }
 
@@ -117,7 +122,7 @@ export class CatalogService {
   /** Shows what the last visit cached, then refreshes, then keeps it fresh. */
   start(): void {
     void this.deps.ready.then(() => {
-      this.applyTurnedOff();
+      this.applyProviders();
       this.seed();
     });
     void this.refresh();
@@ -143,63 +148,98 @@ export class CatalogService {
     this.unwatchLists?.();
   }
 
-  /** Turns a provider off on this device, or back on. On never overrides a
-   *  Routstr review that keeps it off. Turned back on, it is asked for its
-   *  models again. */
+  /** A normal switch can undo a device choice but cannot override a review. */
   setProviderOn(baseUrl: string, on: boolean): void {
-    const url = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-    const off = this.turnedOff().filter((u) => u !== url);
-    this.saveTurnedOff(on ? off : [...off, url], on ? [url] : []);
+    const url = `${bareOf(baseUrl)}/`;
+    const { off, enabled } = this.providerChoices();
+    this.saveProviders(
+      on ? off.filter((u) => u !== url) : [...new Set([...off, url])],
+      on ? enabled : enabled.filter((u) => u !== url),
+      on ? [url] : []
+    );
   }
 
-  /** Every provider you turned off, on again. */
+  // The SDK's manual override also skips negative reviews. Only allow an
+  // individual opt-in when no node advertising this address is flagged.
+  private async flagged(urls: string[]) {
+    const { matchedUrls } = await this.deps.modelManager.matchProviderUrlsByLabels(
+      ["avoid", "suspicious", "blacklisted", "removed"],
+      urls
+    );
+    return matchedUrls;
+  }
+
+  async allowProvider(url: string): Promise<boolean> {
+    if ((await this.flagged([url])).length) return false;
+    const { off, enabled } = this.providerChoices();
+    this.saveProviders(
+      off.filter((u) => u !== url),
+      [...new Set([...enabled, url])],
+      [url]
+    );
+    return true;
+  }
+
+  /** Restore only providers you turned off. Reviews still apply. */
   allProvidersOn(): void {
-    this.saveTurnedOff([], this.turnedOff());
+    const { off, enabled } = this.providerChoices();
+    this.saveProviders([], enabled, off);
   }
 
-  /** Another tab changed the list: follow it. */
-  reloadTurnedOff(): void {
-    this.applyTurnedOff();
+  reloadProviders(): void {
+    this.applyProviders();
     void this.refresh();
   }
 
-  private turnedOff(): string[] {
+  private savedProviders(key: string, fallback: string[] = []): string[] {
     try {
-      const list: unknown = JSON.parse(
-        this.deps.settings.getItem(PROVIDERS_OFF) ?? "[]"
-      );
-      return Array.isArray(list)
-        ? list.filter((u) => typeof u === "string")
-        : [];
+      const list: unknown = JSON.parse(this.deps.settings.getItem(key) ?? "null");
+      if (Array.isArray(list)) return list.filter((u) => typeof u === "string");
     } catch {
-      return [];
+      // Fall back to the SDK's saved choices.
     }
+    return fallback;
   }
 
-  private saveTurnedOff(urls: string[], backOn: string[]): void {
-    try {
-      this.deps.settings.setItem(PROVIDERS_OFF, JSON.stringify(urls));
-    } catch (error) {
-      // storage full: it holds in this tab until it closes
-      console.warn("Could not keep the providers you turned off", error);
-    }
-    this.applyTurnedOff(urls);
+  private providerChoices() {
+    const off = this.savedProviders(PROVIDERS_OFF);
+    const trusted = this.deps.discoveryAdapter.getManuallyEnabledProviders();
+    // Older tabs only write the off list. Off must also revoke an earlier
+    // approval before "Restore approved" clears that list.
+    const enabled = this.savedProviders(PROVIDERS_ON, [...trusted]).filter((url) => !off.includes(url));
+    return { off, enabled };
+  }
+
+  private saveProviders(off: string[], on: string[], backOn: string[]): void {
+    this.storeChoices(off, on);
     for (const url of backOn) {
       this.deps.discoveryAdapter.setProviderLastUpdate(url, 0);
     }
     void this.refresh();
   }
 
-  // The SDK honors the list in ranking and payment. A provider trusted by
-  // hand (a test stack's) is trusted no longer once you turn it off.
-  private applyTurnedOff(urls = this.turnedOff()): void {
+  private storeChoices(off: string[], on: string[]): void {
+    try {
+      this.deps.settings.setItem(PROVIDERS_ON, JSON.stringify(on));
+      this.deps.settings.setItem(PROVIDERS_OFF, JSON.stringify(off));
+    } catch (error) {
+      console.warn("Could not keep your provider choices", error);
+    }
+    this.applyProviders({ off, enabled: on });
+  }
+
+  private applyProviders({ off, enabled } = this.providerChoices()): void {
     const adapter = this.deps.discoveryAdapter;
-    adapter.setManuallyDisabledProviders?.(urls);
-    const trusted = adapter.getManuallyEnabledProviders();
-    if (trusted.some((url) => urls.includes(url))) {
-      adapter.setManuallyEnabledProviders?.(
-        trusted.filter((url) => !urls.includes(url))
-      );
+    const previous = adapter.getManuallyEnabledProviders();
+    const revoked = previous.filter((url) => !enabled.includes(url));
+    // The SDK skips manually enabled providers during review. Keep a revoked
+    // one off even if "Restore" is pressed before the next review arrives.
+    if (revoked.length) {
+      adapter.setDisabledProviders?.([...new Set([...this.deps.reviewedOff(), ...revoked])]);
+    }
+    adapter.setManuallyDisabledProviders?.(off);
+    if (revoked.length || enabled.length !== previous.length) {
+      adapter.setManuallyEnabledProviders?.(enabled);
     }
   }
 
@@ -442,10 +482,27 @@ export class CatalogService {
     await this.deps.ready;
     const node = this.deps.node();
     try {
-      // The node replaces the provider set: fetchModels prunes every other one
-      const bases = node
-        ? [node]
-        : await modelManager.bootstrapProviders(this.deps.torMode());
+      // The SDK otherwise contacts even disabled providers for their lists.
+      // Keep the directory intact for Settings and query only those in use.
+      const found = node ? [node] : await modelManager.bootstrapProviders(this.deps.torMode());
+      // A later review can revoke a previous opt-in. Check all choices in
+      // one pass and leave the normal startup path alone.
+      const choices = discoveryAdapter.getManuallyEnabledProviders().filter(
+        (url) => !this.deps.extraProviders.includes(url)
+      );
+      if (!node && choices.length) {
+        const flagged = await this.flagged(choices);
+        if (flagged.length) {
+          const current = this.providerChoices();
+          this.storeChoices(current.off, current.enabled.filter((u) => !flagged.includes(u)));
+        }
+      }
+      const active = () => {
+        if (node) return found;
+        const off = new Set(discoveryAdapter.getDisabledProviders());
+        return found.filter((url) => !off.has(url));
+      };
+      const bases = active();
       if (!bases.length) return this.set({ models: [], loading: false });
       // a switch in or out of node mode left these lists pruned but fresh
       const cached = discoveryAdapter.getCachedModels();
@@ -465,7 +522,9 @@ export class CatalogService {
       this.set({ models: models as unknown as Model[], loading: false });
       this.findingMints = true;
       try {
-        await mintDiscovery.discoverMints(bases);
+        // A user can turn a provider off while the model list is loading.
+        const remaining = active();
+        if (remaining.length) await mintDiscovery.discoverMints(remaining);
       } finally {
         this.findingMints = false;
         if (this.missed) this.rankAgain();
@@ -486,7 +545,9 @@ export class CatalogService {
       ...snapshot,
       models: offered.size ? snapshot.models.filter((m) => offered.has(m.id)) : snapshot.models,
       off: this.deps.discoveryAdapter.getDisabledProviders(),
-      turnedOff: this.turnedOff(),
+      turnedOff: this.deps.discoveryAdapter.getManuallyDisabledProviders().filter(
+        (url) => !this.deps.reviewedOff().includes(url)
+      ),
     };
     this.listeners.forEach((listener) => listener());
   }

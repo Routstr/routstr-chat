@@ -10,11 +10,21 @@ export type RequestPhase =
   | "stopped"
   | "failed";
 
+/** When an answer was asked for, when its first word came (thinking
+ *  counts) and when it ended, in ms since the epoch. */
+export interface Took {
+  startedAt: number;
+  firstAt?: number;
+  endedAt: number;
+}
+
 export interface RunSnapshot {
   phase: RequestPhase;
   text: string;
   thinking: string;
   thinkingMs?: number;
+  /** Set once the answer is done or stopped. */
+  took?: Took;
   /** Key of this request in the SDK usage log, where its real cost is recorded. */
   requestId?: string;
   /** What the request cost, when the payment says so itself. */
@@ -24,6 +34,8 @@ export interface RunSnapshot {
   error?: string;
   /** Something the person should know that did not stop the answer. */
   warning?: string;
+  /** Why the answer is not on disk: this run holds the only copy. */
+  unsaved?: string;
 }
 
 export type RunCallbacks = Pick<
@@ -64,6 +76,8 @@ export class RequestRun {
   };
   private listeners = new Set<() => void>();
   private controller = new AbortController();
+  private startedAt = Date.now();
+  private firstAt: number | undefined;
   private thinkingStartedAt: number | undefined;
   private notifyScheduled = false;
   private resolveEnded!: () => void;
@@ -120,7 +134,11 @@ export class RequestRun {
   /** The answer is on disk: the run keeps that copy, which holds no file
    *  bytes, in place of the one it was sent. */
   saved(message: Message): void {
-    this.update({ message });
+    this.update({ message, unsaved: undefined });
+  }
+
+  notSaved(message: Message, unsaved: string): void {
+    this.update({ message, unsaved });
   }
 
   warn(warning: string): void {
@@ -137,10 +155,12 @@ export class RequestRun {
     onThinkingUpdate: (thinking) => {
       if (!thinking || isTerminal(this.snapshot.phase)) return;
       this.thinkingStartedAt ??= Date.now();
+      this.firstAt ??= this.thinkingStartedAt;
       this.update({ phase: "thinking", thinking });
     },
     onStreamingUpdate: (text) => {
       if (!text || isTerminal(this.snapshot.phase)) return;
+      this.firstAt ??= Date.now();
       this.update({ phase: "answering", text, ...this.thinkingDuration() });
     },
     onMessageAppend: (message) => {
@@ -163,10 +183,11 @@ export class RequestRun {
     if (isTerminal(this.snapshot.phase)) return;
     const { text } = this.snapshot;
     const partial =
-      phase !== "done" && text
-        ? { message: this.withThinking({ role: "assistant", content: text }) }
+      phase !== "done" && text.trim()
+        ? { message: this.withThinking({ role: "assistant", content: text, _ended: phase === "stopped" ? "stopped" : "cut" }) }
         : {};
-    this.update({ phase, ...this.thinkingDuration(), ...partial, ...result });
+    const took = phase === "failed" ? {} : { took: { startedAt: this.startedAt, firstAt: this.firstAt, endedAt: Date.now() } };
+    this.update({ phase, ...this.thinkingDuration(), ...took, ...partial, ...result });
     this.resolveEnded();
   }
 

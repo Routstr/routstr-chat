@@ -17,18 +17,19 @@ import SignInWays from "./SignInWays";
 import SignInDone from "./SignInDone";
 import WhoIsWriting from "./WhoIsWriting";
 import KeepSafe, { Kept } from "./KeepSafe";
+import ShareChat from "./ShareChat";
 import { useKeep } from "./useKeep";
 import MethodSwitch from "./MethodSwitch";
 
-/* The back of the composer: who is writing, add a few sats, sign in, or keep
-   the key safe. The words stay on the band above; this card beneath is a tone
+/* The back of the composer: who is writing, add a few sats, sign in, keep
+   the key safe, or share the chat. The words stay on the band above; this card beneath is a tone
    deeper and shows one thing at a time. */
 
 export default function Back({
   face,
   island,
 }: {
-  face: "pay" | "auth" | "who" | "keep";
+  face: "pay" | "auth" | "who" | "keep" | "share";
   island: React.RefObject<HTMLDivElement | null>;
 }) {
   const ui = useUi();
@@ -47,7 +48,7 @@ export default function Back({
   const signIn = useSignIn(say, from === "who" ? "pay" : from);
   const keep = useKeep(say);
   const { way, setWay, stopScan } = signIn;
-  const view = face === "keep" ? (keep.kept ? "kept" : "keep") : face === "who" ? "who" : face === "auth" ? (signIn.done ? "done" : "auth") : pay.view;
+  const view = face === "share" ? "share" : face === "keep" ? (keep.kept ? "kept" : "keep") : face === "who" ? "who" : face === "auth" ? (signIn.done ? "done" : "auth") : pay.view;
 
   // back goes up one level: an open way, then out of sign in
   const back = useCallback(() => {
@@ -85,6 +86,8 @@ export default function Back({
       <PayLanded key="landed" landed={pay.landed} />
     ) : view === "done" ? (
       <SignInDone key="done" done={signIn.done} />
+    ) : view === "share" ? (
+      <ShareChat key="share" say={say} />
     ) : view === "keep" ? (
       <KeepSafe key="keep" keep={keep} />
     ) : view === "kept" && keep.kept ? (

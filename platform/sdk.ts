@@ -9,6 +9,7 @@ import {
   createSdkStore,
   createStorageAdapterFromStore,
   fetchAIResponse,
+  getDefaultRequestLifecycleDriver,
   isTorContext,
   MintDiscovery,
   ModelManager,
@@ -83,7 +84,7 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
       modelId: selectedModel.id,
       signal,
       pinnedProvider,
-    })) as Response & { finalize?: () => Promise<number> };
+    })) as Response & { finalize?: () => Promise<number>; requestId?: string };
     const text = await response.text();
     // the key's new balance is written while the payment lock is still held
     const spent = await response.finalize?.();
@@ -91,13 +92,18 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
     const { data } = JSON.parse(text) as { data?: { b64_json?: string; url?: string }[] };
     const urls = await Promise.all((data ?? []).flatMap((d) => (d.b64_json ? [`data:${pictureType(d.b64_json)};base64,${d.b64_json}`] : d.url ? [d.url] : [])).map(raster));
     const cost = response.headers.get("x-routstr-cost-msats");
-    return { urls, sats: cost !== null ? Number(cost) / 1000 : spent || undefined };
+    return { urls, sats: cost !== null ? Number(cost) / 1000 : spent || undefined, requestId: response.requestId };
   };
   // by request id alone: the log keeps the canonical model id, not the one picked
   const cost: Sdk["cost"] = async (requestId, since = Date.now() - 60_000) =>
     (await usageTrackingDriver.list({ after: since })).find(
       (entry) => entry.id === requestId
     )?.satsCost;
+  // the request log the SDK keeps by default: its last attempt is the one
+  // that answered, begun once paid
+  const sentAt: Sdk["sentAt"] = async (requestId) =>
+    (await getDefaultRequestLifecycleDriver().getTrace(requestId))?.attempts.at(-1)
+      ?.startedAt;
   const modelManager = new ModelManager(discoveryAdapter, {
     ...discovery,
     logger: noopLogger,
@@ -133,6 +139,8 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
   return {
     ready,
     discoveryAdapter,
+    extraProviders,
+    reviewedOff: () => store.getState().disabledProviders,
     route,
     // a list written again with the same entries (each pass writes the reviews) changes nothing
     changes: (listener: () => void) =>
@@ -147,6 +155,7 @@ export function createSdk({ extraProviders }: { extraProviders: string[] }) {
     request,
     pictures,
     cost,
+    sentAt,
     usageTrackingDriver,
     torMode: isTorContext,
     client: (wallet: WalletAdapter, storage: StorageAdapter) =>

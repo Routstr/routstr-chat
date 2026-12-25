@@ -13,14 +13,18 @@ import {
   decodeInstructions,
   decodeMessage,
   decodePin,
+  decodeShare,
   decodeTitle,
   encodeInstructions,
   encodeMessage,
   encodePin,
+  encodeShare,
   encodeTitle,
   type Entry,
   type Instructions,
+  type NewLink,
   type Pin,
+  type SharedLink,
   type Title,
 } from "./codec";
 import {
@@ -147,6 +151,7 @@ export class HistoryService {
   getConversations = (): Conversation[] => this.store.getConversations();
   getThread = (conversationId: string): ThreadSlot[] | undefined =>
     this.store.getThread(conversationId);
+  getShares = (): SharedLink[] => this.store.getShares();
 
   /** The branch on screen, root first. */
   branch(conversationId: string): StoredMessage[] {
@@ -244,6 +249,18 @@ export class HistoryService {
     const event = encodeInstructions(next, this.owner, at, keys);
     this.authorOf.set(event.id, event.pubkey);
     this.store.ingest([], [], [], [decodeInstructions(event, keys)!]);
+    await this.deps.log.put([event]);
+    this.publish(event);
+  }
+
+  /** A chat shared by link, listed on every device until it is stopped
+   *  (null: its copy is down). */
+  async keepShare(hash: string, link: NewLink | null): Promise<void> {
+    const keys = await this.whenWritable();
+    const at = Math.max(nowSeconds(), (this.store.sharedAt(hash) ?? 0) + 1);
+    const event = encodeShare(hash, link, this.owner, at, keys);
+    this.authorOf.set(event.id, event.pubkey);
+    this.store.ingest([], [], [], [], [decodeShare(event, keys)!]);
     await this.deps.log.put([event]);
     this.publish(event);
   }
@@ -502,18 +519,21 @@ export class HistoryService {
     const titles: Title[] = [];
     const pins: Pin[] = [];
     const told: Instructions[] = [];
+    const shares: SharedLink[] = [];
     for (const event of events) {
       if (event.kind !== KIND_PNS || this.deleted.has(event.id)) continue;
       const entry = decodeMessage(event, keys);
       const title = entry ? null : decodeTitle(event, keys);
       const pin = entry || title ? null : decodePin(event, keys);
       const instructions = entry || title || pin ? null : decodeInstructions(event, keys);
+      const share = entry || title || pin || instructions ? null : decodeShare(event, keys);
       if (entry) entries.push(entry);
       else if (title) titles.push(title);
       else if (pin) pins.push(pin);
       else if (instructions) told.push(instructions);
+      else if (share) shares.push(share);
     }
-    this.store.ingest(entries, titles, pins, told);
+    this.store.ingest(entries, titles, pins, told, shares);
   }
 
   // main's "Forget chats after 7 days": run once, after the first sync

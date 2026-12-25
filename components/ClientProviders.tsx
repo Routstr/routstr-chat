@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import dynamic from "next/dynamic";
 import { migrateStorageItems } from "@/utils/storageUtils";
 import { InvoiceRecoveryProvider } from "@/components/InvoiceRecoveryProvider";
-import { routing, session } from "@/runtime";
+import { routing, session, share } from "@/runtime";
 import { node } from "@/runtime/node";
 import { NodeContext } from "@/features/node/view";
 import { CatalogContext } from "@/features/catalog/view";
@@ -19,6 +19,7 @@ import { HistoryContext } from "@/features/history/view";
 import { activeChat } from "@/runtime/accountChat";
 import { AccountChatContext } from "@/features/chat/view";
 import { RelaysContext } from "@/features/relays/view";
+import { ShareContext } from "@/features/share/view";
 import {
   AdoptContext,
   PurseContext,
@@ -97,6 +98,7 @@ export default function ClientProviders({ children }: { children: ReactNode }) {
       <CatalogContext.Provider value={routing.catalog}>
       <ThemeProvider>
         <RelaysContext.Provider value={relays}>
+        <ShareContext.Provider value={share}>
           <AppProvider>
             <QueryClientProvider client={queryClient}>
               <HistoryContext.Provider value={history}>
@@ -116,6 +118,7 @@ export default function ClientProviders({ children }: { children: ReactNode }) {
               </HistoryContext.Provider>
             </QueryClientProvider>
           </AppProvider>
+        </ShareContext.Provider>
         </RelaysContext.Provider>
       </ThemeProvider>
       </CatalogContext.Provider>

@@ -91,7 +91,7 @@ export interface WalletRelays {
 
 /** The SDK's log of what each reply cost (Settings → Usage). */
 export interface UsageLog {
-  list(): Promise<UsageTrackingEntry[]>;
+  list(options?: { after?: number }): Promise<UsageTrackingEntry[]>;
   clear(): Promise<void>;
 }
 

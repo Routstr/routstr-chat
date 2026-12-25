@@ -2,6 +2,7 @@
 
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@/types/chat";
+import type { ReplyTime } from "@/features/chat/view";
 import Prose from "../Prose";
 import StoredImage from "../StoredImage";
 import { parseContent } from "../content";
@@ -22,6 +23,7 @@ import { useNotes } from "./useNotes";
 /* ══ an answer ═════════════════════════════════════════════════════════════ */
 export const Answer = memo(function Answer({
   msg,
+  time,
   index,
   depth,
   vAt,
@@ -30,13 +32,13 @@ export const Answer = memo(function Answer({
   label,
   full,
   busy,
-  stopped,
   painted,
   onVersion,
   onRetry,
   onRetryWith,
 }: {
   msg: Message;
+  time?: ReplyTime;
   index: number;
   depth: number;
   vAt: number;
@@ -45,11 +47,11 @@ export const Answer = memo(function Answer({
   label: string;
   full: string;
   busy: boolean;
-  stopped?: boolean;
   /** a model that only makes pictures answered */
   painted?: boolean;
   onVersion: Go;
-  onRetry: (index: number) => void;
+  /** none on a shared chat, which is read only */
+  onRetry?: (index: number) => void;
   onRetryWith?: (index: number) => void;
 }) {
   const parsed = useMemo(() => parseContent(msg.content), [msg.content]);
@@ -121,11 +123,13 @@ export const Answer = memo(function Answer({
           versions={vOf > 1 ? { at: vAt, of: vOf, go: (d) => onVersion(depth, d) } : undefined}
           cost={roll ? undefined : costLabel(msg.satsSpent)}
           roll={roll}
+          time={time}
+          pictures={!!painted || parsed.images.length > 0}
           model={full.toLowerCase()}
           canRetry={!busy}
-          onRetry={() => onRetry(index)}
+          onRetry={onRetry && (() => onRetry(index))}
           onRetryWith={onRetryWith && (() => onRetryWith(index))}
-          stopped={stopped}
+          ended={msg._ended}
         />
       </div>
     </article>

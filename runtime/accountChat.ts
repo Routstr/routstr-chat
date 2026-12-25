@@ -13,12 +13,12 @@ import { createAccountChat, type AccountChat } from "./chat";
 import { node } from "./node";
 import { activeHistory } from "./nostr";
 import type { Sdk } from "@/features/payments/ports";
-import { purseFor } from "./wallet";
+import { publishWallet, purseFor } from "./wallet";
 
 /* The account in use's chat: built next to its keys, put away when another
    account takes over. Only a node paired with this account can pay for it. */
 
-type ActiveChat = AccountChat & Pick<AccountChatView, "files">;
+type ActiveChat = AccountChat & Pick<AccountChatView, "files" | "publishWallet">;
 
 let current: {
   owner: string;
@@ -80,6 +80,7 @@ function build(
       adopt: (token, baseUrl) => exportedKeysFor(owner).adopt(token, baseUrl),
     }),
     files,
+    publishWallet: () => publishWallet(owner),
   };
 }
 

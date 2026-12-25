@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/types/chat";
 import { createAttachments } from "../attachments";
+import type { StoredMessage } from "../ports";
 import { ChatService } from "../service";
 import {
   contents,
@@ -17,6 +18,7 @@ let provider: ReturnType<typeof manualPay>;
 let attachments: ReturnType<typeof passThroughAttachments>;
 let chat: ChatService;
 let costs: { record: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
+let times: { record: ReturnType<typeof vi.fn> };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,11 +32,13 @@ beforeEach(() => {
   provider = manualPay();
   attachments = passThroughAttachments();
   costs = { record: vi.fn(async () => {}), set: vi.fn() };
+  times = { record: vi.fn(async () => {}) };
   chat = new ChatService({
     history,
     attachments,
     pay: provider.pay,
     costs,
+    times,
     tab: tabStorage(),
   });
 });
@@ -104,7 +108,7 @@ describe("ChatService: saving before paying", () => {
 describe("ChatService: a page that goes away mid-turn", () => {
   it("is known on the tab's next load, and only there, until a turn runs there again", async () => {
     const tab = tabStorage();
-    const deps = { history, attachments, pay: provider.pay, costs, tab };
+    const deps = { history, attachments, pay: provider.pay, costs, times, tab };
     const left = new ChatService(deps);
     await left.send("c", "hello", model);
     expect(left.cutOff("c")).toBe(false);
@@ -136,17 +140,22 @@ describe("ChatService: a save that never finishes", () => {
     }
   });
 
-  it("gives up on an answer's save after ten seconds and says so", async () => {
+  it("gives up on an answer's save after ten seconds and says so, until it lands", async () => {
     vi.useFakeTimers();
     try {
       const turn = await chat.send("c", "hello", model);
       await vi.advanceTimersByTimeAsync(0);
-      history.save.mockImplementationOnce(never);
+      let land = (_: StoredMessage) => {};
+      history.save.mockImplementationOnce(() => new Promise((done) => (land = done)));
       provider.answer("hi");
       await vi.advanceTimersByTimeAsync(10_000);
       expect(await turn.replies[0]).toBeUndefined();
-      expect(turn.runs[0].getSnapshot().warning).toMatch(/could not be saved: the signer did not answer/);
+      expect(turn.runs[0].getSnapshot().unsaved).toMatch(/could not be saved: the signer did not answer/);
       expect(chat.asking("c")).toBe(false);
+      const saved = { role: "assistant", content: "hi", _eventId: "late", _prevId: "q" };
+      land(saved);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(turn.runs[0].getSnapshot()).toMatchObject({ message: saved, unsaved: undefined });
     } finally {
       vi.useRealTimers();
     }
@@ -401,6 +410,7 @@ describe("ChatService: what a reply keeps", () => {
       }),
       pay: provider.pay,
       costs,
+      times,
       tab: tabStorage(),
     });
     const sourced = [
@@ -458,6 +468,7 @@ describe("ChatService: files", () => {
       attachments: createAttachments(files),
       pay: provider.pay,
       costs,
+      times,
       tab: tabStorage(),
     });
     const question = [
@@ -543,7 +554,7 @@ describe("ChatService: answer and payment are separate", () => {
 
     expect(await turn.replies[0]).toBeUndefined();
     await turn.settled;
-    expect(turn.runs[0].getSnapshot().warning).toContain("signer refused");
+    expect(turn.runs[0].getSnapshot().unsaved).toContain("signer refused");
     expect(chat.asking("c")).toBe(false);
   });
 
@@ -568,11 +579,11 @@ describe("ChatService: answer and payment are separate", () => {
 
     chat.stop("c");
 
-    expect((await turn.replies[0])?.content).toBe("half an");
+    expect(await turn.replies[0]).toMatchObject({ content: "half an", _ended: "stopped" });
     expect(provider.last.signal.aborted).toBe(true);
   });
 
-  it("writes no error into history, nor the words before it", async () => {
+  it("keeps the words before an error, said to have broken off, and no error", async () => {
     const turn = await chat.send("c", "Q1", model);
     await flush();
     provider.last.callbacks.onStreamingUpdate("The answer is ");
@@ -582,9 +593,20 @@ describe("ChatService: answer and payment are separate", () => {
     });
     provider.last.settle();
 
-    expect(await turn.replies[0]).toBeUndefined();
-    expect(history.saves.map((s) => s.message.role)).toEqual(["user"]);
+    expect(await turn.replies[0]).toMatchObject({ content: "The answer is ", _ended: "cut" });
+    expect(history.saves.map((s) => s.message.content)).toEqual(["Q1", "The answer is "]);
     expect(turn.runs[0].getSnapshot().error).toContain("Insufficient balance");
+  });
+
+  it("saves nothing for a failure before any words", async () => {
+    const turn = await chat.send("c", "Q1", model);
+    await flush();
+    provider.last.callbacks.onStreamingUpdate("\n\n");
+    provider.last.callbacks.onMessageAppend({ role: "system", content: "Uncaught Error: no" });
+    provider.last.settle();
+
+    expect(await turn.replies[0]).toBeUndefined();
+    expect(history.saves).toHaveLength(1);
   });
 });
 
@@ -605,6 +627,11 @@ describe("ChatService: what a reply cost", () => {
     await flush();
 
     expect(costs.record).toHaveBeenCalledWith(saved!._eventId, "req-7", expect.any(Number));
+    expect(times.record).toHaveBeenCalledWith(
+      saved!._eventId,
+      expect.objectContaining({ endedAt: expect.any(Number) }),
+      "req-7"
+    );
   });
 
   it("records nothing for a turn without a saved answer", async () => {
@@ -621,6 +648,7 @@ describe("ChatService: what a reply cost", () => {
     await flush();
 
     expect(costs.record).not.toHaveBeenCalled();
+    expect(times.record).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -637,11 +665,13 @@ describe("ChatService: several models at once", () => {
     expect(provider.pay.mock.calls[0][0].map((r) => r.model.id)).toEqual(["m", "o"]);
     expect(provider.calls.map((c) => c.messages[0])).toEqual([0, 1].map(() => ({ role: "system", content: "Be brief." })));
     provider.calls[0].callbacks.onMessageAppend({ role: "assistant", content: "from m" });
+    provider.calls[0].callbacks.onRequestId?.("req-m");
     provider.calls[0].settle();
     await turn.replies[0];
     // one answer is in, the other is still coming: the conversation stays held
     expect(chat.asking("c")).toBe(true);
     provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].callbacks.onRequestId?.("req-o");
     provider.calls[1].settle();
     const [mine, theirs] = await Promise.all(turn.replies);
 
@@ -652,6 +682,25 @@ describe("ChatService: several models at once", () => {
     expect(mine?._prevId).toBe(theirs?._prevId);
     expect(contents(provider.calls[0].messages)).toEqual(contents(provider.calls[1].messages));
     expect(history.branch("c").at(-1)?._eventId).toBe(mine?._eventId);
+    // each answer has its own cost and its own times
+    await flush();
+    const ids = [[mine?._eventId, "req-m"], [theirs?._eventId, "req-o"]];
+    expect(costs.record.mock.calls.map(([reply, request]) => [reply, request])).toEqual(ids);
+    expect(times.record.mock.calls.map(([reply, , request]) => [reply, request])).toEqual(ids);
+  });
+
+  it("keeps the words of a model that breaks off, and goes on from a whole answer", async () => {
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+    provider.calls[0].callbacks.onStreamingUpdate("half");
+    provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].settle();
+    await turn.replies[1];
+    provider.calls[0].fail(new Error("network error"));
+    const [half, whole] = await Promise.all(turn.replies);
+
+    expect(half).toMatchObject({ content: "half", _ended: "cut", _modelId: "m" });
+    expect(history.branch("c").at(-1)?._eventId).toBe(whole?._eventId);
   });
 
   it("keeps the other answers when one model fails", async () => {

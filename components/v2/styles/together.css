@@ -55,6 +55,7 @@
 /* too narrow for them all: one at a time, under the models' names. A column
    queries its own width, so the spread hands its parts what to do */
 .rd-together .rd-col .rd-who { display: var(--rd-one, block); }
+.rd-together .rd-msg + .rd-msg .rd-who { display: none; }
 @container thread (max-width: 639.98px) {
   .rd-together { grid-template-columns: minmax(0, 1fr); --rd-one: none; }
   .rd-tabs { display: flex; gap: 2px; margin: 0 0 var(--s2) -6px; overflow-x: auto; scrollbar-width: none; }

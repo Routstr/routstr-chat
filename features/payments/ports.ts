@@ -100,7 +100,7 @@ export interface Sdk {
       storageAdapter: StorageAdapter;
       signal: AbortSignal;
     }
-  ): Promise<{ urls: string[]; sats?: number }>;
+  ): Promise<{ urls: string[]; sats?: number; requestId?: string }>;
   client(wallet: WalletAdapter, storage: StorageAdapter): RoutstrClient;
   /** The shared managers once their cache holds models, so the SDK routes
    *  from it instead of discovering first; undefined on a cold start. */
@@ -108,6 +108,8 @@ export interface Sdk {
   /** A settled request's cost in sats, from the usage log: logged in the
    *  last minute, or since `since` (ms). */
   cost(requestId: string, since?: number): Promise<number | undefined>;
+  /** When a settled request went to the node that answered it, in ms. */
+  sentAt(requestId: string): Promise<number | undefined>;
   /** Makes sure the node's models are cached: node mode routes only from it. */
   ensureNode(url: string): Promise<void>;
   torMode(): boolean;

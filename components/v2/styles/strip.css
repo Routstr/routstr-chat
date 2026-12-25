@@ -1,5 +1,5 @@
 /* ══ the receipt strip ═══════════════════════════════════════════════════ */
-.rd-strip { display: flex; align-items: center; gap: 2px; min-height: 30px; margin: var(--s3) 0 0 -7px; }
+.rd-strip { position: relative; display: flex; align-items: center; gap: 2px; min-height: 30px; margin: var(--s3) 0 0 -7px; }
 .rd-tools {
   display: flex; align-items: center; gap: 2px;
   opacity: 0; transition: opacity var(--d-quick) var(--e-out);
@@ -59,6 +59,38 @@
 .rd-ai:not([data-name]) .rd-model { display: none; }
 .rd-model::after { margin: 0 0 0 10px; }
 .rd-cost { transition: opacity var(--d-fast); }
+/* the cost opens the receipt: what it bought, how fast, who answered */
+.rd-cost-btn {
+  display: inline-flex; align-items: center; gap: 5px; margin: -6px -7px; padding: 6px 7px; border-radius: var(--r-xs);
+  font: inherit; color: inherit; transition: background var(--d-fast), color var(--d-fast);
+}
+.rd-cost-btn .v2-ico { width: 13px; height: 13px; opacity: .7; transition: opacity var(--d-fast); }
+@media (hover: hover) { .rd-cost-btn:hover { background: var(--fill-1); color: var(--ink); } }
+.rd-cost-btn:is(:hover, [aria-expanded="true"]) .v2-ico { opacity: 1; }
+.rd-cost-btn[aria-expanded="true"] { color: var(--ink); }
+.rd-cost-btn:active { transform: scale(.96); }
+
+.rd-receipt {
+  position: absolute; z-index: 6; right: 0; top: calc(100% + 6px); width: min(300px, 100%);
+  padding: 12px 14px 10px; border-radius: var(--r-sm);
+  background: rgb(var(--surface-hero)); box-shadow: var(--lift-2), var(--glow);
+  transform-origin: calc(100% - 24px) -6px;
+  animation: rdPop var(--d-mid) var(--e-spring) both;
+}
+.rd-receipt[data-up] { top: auto; bottom: calc(100% + 6px); transform-origin: calc(100% - 24px) calc(100% + 6px); }
+.rd-rc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.rd-rc-sats { font-size: 15px; line-height: 1.3; color: var(--ink); }
+.rd-rc-usd { font-size: 11px; color: var(--ink-3); }
+.rd-rc-split { margin-top: 3px; font-family: var(--f-mono); font-size: 11px; line-height: 1.4; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-rc-rows { margin: 0; }
+.rd-rc-top + .rd-rc-rows, .rd-rc-split + .rd-rc-rows { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.rd-rc-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.rd-rc-row dt { font-family: var(--f-ui); font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.rd-rc-row dd {
+  margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere;
+  font-family: var(--f-mono); font-size: 11.5px; line-height: 1.4; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.rd-rc-sub { display: block; color: var(--ink-3); font-size: 10.5px; }
 
 /* your strip sleeps and wakes the same way */
 .rd-me .rd-tools { gap: 2px; }

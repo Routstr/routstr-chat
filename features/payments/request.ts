@@ -221,7 +221,7 @@ async function payTogether(
             const { n, resolution, quality } = model.picture;
             const references = referencesOf(messages);
             callbacks.onPaymentProcessing?.(true);
-            const { urls, sats } = await deps.sdk.pictures({
+            const { urls, sats, requestId } = await deps.sdk.pictures({
               modelId: model.id,
               body: {
                 prompt: promptOf(messages),
@@ -240,6 +240,7 @@ async function payTogether(
             if (!urls.length) throw new Error("The provider sent no picture.");
             if (sats !== undefined) callbacks.onCost?.(sats);
             callbacks.onMessageAppend({ role: "assistant", content: urls.map((url) => ({ type: "image_url", image_url: { url } })) });
+            if (requestId) callbacks.onRequestId?.(requestId);
             return;
           }
           await deps.sdk.request(

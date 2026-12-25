@@ -9,7 +9,8 @@ import { OpenChatProvider } from "@/components/v2/openChat";
 import { ChatModelProvider } from "@/components/v2/useChatModel";
 import { FakeChatProvider } from "@/components/v2/lab/FakeChat";
 import { labHistory } from "./labHistory";
-import { labCatalog, labChat } from "./labChat";
+import { labCatalog, labChat, labUsage } from "./labChat";
+import { UsageLogContext } from "@/features/wallet/view";
 import Shell from "@/components/v2/Shell";
 import Boot from "@/components/v2/Boot";
 import "@/components/v2/styles/index.css";
@@ -56,17 +57,19 @@ export default function Lab() {
     <Suspense>
       <RoomProvider>
         <AccountContext.Provider value={account}>
-          <FakeChatProvider history={labHistory} chat={(history) => labChat(history, params)} catalog={catalog}>
-            <UiProvider>
-              {/* the lab names its chat with ?chat= and leaves the address alone */}
-              <OpenChatProvider initial={labOpen()}>
-                <ChatModelProvider>
-                  <Shell />
-                </ChatModelProvider>
-                <LabBoot />
-              </OpenChatProvider>
-            </UiProvider>
-          </FakeChatProvider>
+          <UsageLogContext.Provider value={labUsage}>
+            <FakeChatProvider history={labHistory} chat={(history) => labChat(history, params)} catalog={catalog}>
+              <UiProvider>
+                {/* the lab names its chat with ?chat= and leaves the address alone */}
+                <OpenChatProvider initial={labOpen()}>
+                  <ChatModelProvider>
+                    <Shell />
+                  </ChatModelProvider>
+                  <LabBoot />
+                </OpenChatProvider>
+              </UiProvider>
+            </FakeChatProvider>
+          </UsageLogContext.Provider>
         </AccountContext.Provider>
       </RoomProvider>
     </Suspense>

@@ -238,6 +238,57 @@ test("an empty list no provider answered says so, and Try again asks again", asy
   await expect(page.getByRole("option", { name: /Kit Cheap/ })).toBeVisible();
 });
 
+test("when all providers are off the picker lets you choose one in Settings", async ({ page, appUrl }) => {
+  await page.addInitScript((url) => {
+    localStorage.setItem("providers_off", JSON.stringify([url]));
+  }, PROVIDER_ALIAS);
+  await v2.open(page, appUrl);
+  await page.getByRole("main").getByRole("button", { name: "Choose a model" }).click();
+  const empty = page.locator(".mp-empty");
+  await expect(empty).toContainText("No providers to ask");
+  await empty.getByRole("button", { name: "Choose providers" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const provider = settings.locator("#g-providers").getByRole("switch").first();
+  await expect(provider).toBeVisible();
+  await expect(provider).not.toBeChecked();
+});
+
+test("a provider off by default can be enabled individually and turned off again", async ({ page, context, kit, appUrl }) => {
+  const url = "https://another.example/";
+  const key = generateSecretKey();
+  const announce = finalizeEvent({ kind: 38421, created_at: Math.floor(Date.now() / 1000), tags: [["d", url], ["u", url]], content: "" }, key);
+  await kit.relay.seed([announce]);
+  try {
+    let lists = 0;
+    await context.route(url + "**", async (route) => {
+      if (route.request().url().endsWith("/v1/models")) lists++;
+      await route.fulfill({ response: await route.fetch({ url: route.request().url().replace(url, kit.coreUrl) }) });
+    });
+    await v2.open(page, appUrl);
+    await v2.openSettings(page, "models");
+    const provider = page.getByRole("switch", { name: "Use another.example" });
+    await expect(provider).toHaveAttribute("aria-checked", "false");
+    await expect(provider).toBeEnabled();
+    await provider.click();
+    await expect(page.locator("#g-providers .st-say")).toContainText(url);
+    await page.getByRole("button", { name: "Keep off" }).click();
+    expect(lists).toBe(0);
+    await provider.click();
+    await page.getByRole("button", { name: "Turn on", exact: true }).click();
+    await expect(provider).toBeChecked();
+    await expect.poll(() => lists).toBeGreaterThan(0);
+
+    await page.reload();
+    await v2.ready(page);
+    await v2.openSettings(page, "models");
+    await expect(provider).toBeChecked();
+    await provider.click();
+    await expect(provider).not.toBeChecked();
+  } finally {
+    await kit.relay.seed([finalizeEvent({ kind: 5, created_at: Math.floor(Date.now() / 1000), tags: [["e", announce.id]], content: "" }, key)]);
+  }
+});
+
 test("with no model list saved yet, a chosen model a slower provider serves is waited for, never asked for again", async ({ page, context, kit, appUrl }) => {
   // a second provider, announced and turned on by hand, that lists only Mistral Kit Slow and answers last
   const slow = "https://slow.example/";

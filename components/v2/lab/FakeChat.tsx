@@ -175,7 +175,7 @@ export function FakeChatProvider({
     );
   }, []);
   // the screens read chats from history: the lab's chats stand behind it
-  const [lab] = useState(() => history({ remove: (id) => setConversations((cs) => cs.filter((c) => c.id !== id)), rename: (id, title) => setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c))), pin: (id, pinned) => setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, pinned } : c))), sync: syncNow, append }));
+  const [lab] = useState(() => history({ remove: (id) => setConversations((cs) => cs.filter((c) => c.id !== id)), rename: (id, title) => setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, title, named: true } : c))), pin: (id, pinned) => setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, pinned } : c))), sync: syncNow, append }));
   useLayoutEffect(() => lab.update(conversations), [lab, conversations]);
   const [account] = useState(() => chat(lab));
   const [balance, setBalance] = useState(() => Number(params.get("balance") ?? 2140));

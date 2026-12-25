@@ -8,6 +8,7 @@ import { useUi } from "./ui";
 import { useRoom } from "./room/RoomProvider";
 import Rail from "./rail/Rail";
 import Thread from "./thread/Thread";
+import Shared from "./thread/Shared";
 import Composer from "./composer/Composer";
 import { land } from "./composer/landing";
 import ModelPicker from "./picker/ModelPicker";
@@ -18,6 +19,7 @@ import { useCountUp, useMoney } from "./useMoney";
 import { useBalanceHeld } from "./gift/hold";
 import { useSession } from "@/features/session/view";
 import { useConversations, useHistory, useHistoryLoaded, useThread } from "@/features/history/view";
+import { useSharedChat } from "@/features/share/view";
 import { useOpenChat } from "./openChat";
 import { sats } from "./format";
 import { useDrawerDrag, useKeyboardInset, usePhone } from "./phone";
@@ -25,7 +27,8 @@ import { useDrawerDrag, useKeyboardInset, usePhone } from "./phone";
 function Panel() {
   const searchParams = useSearchParams();
   const chatIdFromUrl = searchParams.get("chatId");
-  const { id: activeConversationId, openNew: startNewConversation } = useOpenChat();
+  const { id: activeConversationId, openNew: startNewConversation, shared } = useOpenChat();
+  const sharedChat = useSharedChat(shared);
   const shownCount = useThread(activeConversationId)?.length ?? 0;
   const conversations = useConversations();
   const conversationsLoaded = useHistoryLoaded();
@@ -44,7 +47,7 @@ function Panel() {
     !!chatIdFromUrl &&
     !(chatIdFromUrl === activeConversationId && shownCount > 0) &&
     !conversationsLoaded;
-  const empty = shownCount === 0 && !loadingFromUrl;
+  const empty = shownCount === 0 && !loadingFromUrl && !shared;
   // whether this new page is a first visit is decided once, when the chats have loaded, and
   // kept for the page: chats that arrive later (a sync) fade the first-run extras, they do not
   // reshape the page under the reader
@@ -53,10 +56,11 @@ function Panel() {
   if (empty && firstPage === null && conversationsLoaded) setFirstPage(conversations.length === 0);
   const firstGone = !!firstPage && conversations.length > 0;
 
-  const title = useMemo(
+  const ownTitle = useMemo(
     () => conversations.find((c) => c.id === activeConversationId)?.title ?? "",
     [conversations, activeConversationId]
   );
+  const title = shared ? (sharedChat?.title ?? "") : ownTitle;
   const history = useHistory();
   const [naming, setNaming] = useState<string | null>(null);
   const named = (id: string, next: string | null, back: boolean) => {
@@ -149,7 +153,14 @@ function Panel() {
             <Icon name="menu" />
           </button>
         </div>
-        {!empty && title && activeConversationId && naming === activeConversationId ? (
+        {shared ? (
+          // someone else's chat: its name is theirs
+          <span className="title">
+            <span className="title-in" key={title} ref={titleIn}>
+              {title}
+            </span>
+          </span>
+        ) : !empty && title && activeConversationId && naming === activeConversationId ? (
           <NameField title={title} done={(next, back) => named(activeConversationId, next, back)} />
         ) : !empty && title ? (
           <button className="title" onClick={() => setNaming(activeConversationId)} aria-label={`Rename this chat: ${title}`}>
@@ -164,9 +175,16 @@ function Panel() {
           {/* a phone's way to a new chat; on a desktop the rail (or its spine) has it.
               On a phone's new chat the balance stands here instead, one tap from the wallet */}
           {!empty ? (
-            <button className="ghost only-m" onClick={fresh} aria-label="New chat">
-              <Icon name="edit" />
-            </button>
+            <>
+              {!shared && (
+                <button className="ghost" onClick={() => ui.setFace("share")} aria-label="Share this chat">
+                  <Icon name="link" />
+                </button>
+              )}
+              <button className="ghost only-m" onClick={fresh} aria-label="New chat">
+                <Icon name="edit" />
+              </button>
+            </>
           ) : (
             (
               // (a node paying: the header keeps its two ends, in the drawer's own word)
@@ -193,11 +211,25 @@ function Panel() {
         </div>
       </header>
 
-      {empty ? <Greeting first={firstPage} gone={firstGone} /> : <Thread loadingFromUrl={loadingFromUrl} />}
+      {shared ? (
+        <Shared chat={sharedChat} />
+      ) : empty ? (
+        <Greeting first={firstPage} gone={firstGone} />
+      ) : (
+        <Thread loadingFromUrl={loadingFromUrl} />
+      )}
 
       <div className="dock" data-furniture="dock" ref={dockRef}>
         <div className="slot">
-          <Composer centred={empty} />
+          {shared && (ui.face === "write" || ui.face === "share") ? (
+            <div className="shared-foot">
+              <button className="prime" onClick={fresh}>
+                Start your own chat
+              </button>
+            </div>
+          ) : (
+            <Composer centred={empty} />
+          )}
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 import type { Conversation } from "@/types/chat";
-import type { Entry, Instructions, Pin, Stored, Title } from "./codec";
+import type { Entry, Instructions, Pin, SharedLink, Stored, Title } from "./codec";
 import { buildThread, byTime, titleOf, type ThreadSlot } from "./thread";
 
 interface Record {
@@ -23,11 +23,14 @@ export class HistoryStore {
   private markIn = new Map<string, string>();
   private told: Instructions | undefined;
   private list: Conversation[] | undefined;
+  // each link's records by event id; the newest says whether it is still shared
+  private shares = new Map<string, Map<string, SharedLink>>();
+  private shareList: SharedLink[] | undefined;
 
   constructor(private onChange: () => void) {}
 
   /** Events arrive in bursts and in any order: one change per burst. */
-  ingest(entries: Entry[], titles: Title[] = [], pins: Pin[] = [], told: Instructions[] = []): void {
+  ingest(entries: Entry[], titles: Title[] = [], pins: Pin[] = [], told: Instructions[] = [], shares: SharedLink[] = []): void {
     for (const { conversationId, message } of entries) {
       let record = this.records.get(conversationId);
       if (!record) {
@@ -48,10 +51,25 @@ export class HistoryStore {
     pins.forEach((p) => mark(this.pins, p));
     const before = this.told;
     for (const t of told) if (newer(t, this.told)) this.told = t;
-    if (entries.length > 0 || titles.length > 0 || pins.length > 0 || this.told !== before) this.onChange();
+    shares.forEach((s) => this.shares.set(s.hash, (this.shares.get(s.hash) ?? new Map<string, SharedLink>()).set(s.eventId, s)));
+    if (shares.length > 0) this.shareList = undefined;
+    if (entries.length > 0 || titles.length > 0 || pins.length > 0 || shares.length > 0 || this.told !== before) this.onChange();
   }
 
   instructions = (): Instructions | undefined => this.told;
+
+  sharedAt(hash: string): number | undefined {
+    return newest(this.shares.get(hash))?.createdAt;
+  }
+
+  /** The links still shared, newest first. */
+  getShares = (): SharedLink[] => {
+    this.shareList ??= [...this.shares.values()]
+      .map((records) => newest(records)!)
+      .filter((link) => !link.stopped)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return this.shareList;
+  };
 
   namedAt(conversationId: string): number | undefined {
     return newest(this.titles.get(conversationId))?.createdAt;
@@ -138,8 +156,9 @@ export class HistoryStore {
       const messages = byTime(
         [...record.byId.values()].filter((m) => m.role !== "system")
       );
-      const title = newest(this.titles.get(id))?.title || titleOf(messages[0]);
-      record.conversation = newest(this.pins.get(id))?.pinned ? { id, title, messages, pinned: true } : { id, title, messages };
+      const name = newest(this.titles.get(id))?.title;
+      const chat = { id, title: name || titleOf(messages[0]), named: !!name, messages };
+      record.conversation = newest(this.pins.get(id))?.pinned ? { ...chat, pinned: true } : chat;
     }
     return record.conversation;
   }

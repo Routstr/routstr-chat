@@ -41,6 +41,8 @@ export interface Message {
   _prevId?: string;
   _createdAt?: number;
   _modelId?: string;
+  /** An answer that is not whole: you stopped it, or it broke off. */
+  _ended?: "stopped" | "cut";
   satsSpent?: number;
 }
 
@@ -63,6 +65,8 @@ export interface MessageAttachment {
 export interface Conversation {
   id: string;
   title: string;
+  /** the title is a name someone gave, not the first question */
+  named?: boolean;
   messages: Message[];
   /** kept at the top of the list */
   pinned?: boolean;

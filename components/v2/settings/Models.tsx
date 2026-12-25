@@ -7,7 +7,7 @@ import { getModelCompanyId } from "@/components/v2/picker/modelCompanies";
 import {
   getProviderEndpoints,
   isTorContext,
-  normalizeProviderUrl,
+  type ProviderDirectoryEntry,
 } from "@/utils/torUtils";
 import type { Model } from "@/types/models";
 import { Icon } from "../icons";
@@ -27,95 +27,45 @@ import {
   Say,
   Sw,
   useGone,
-  useToast,
 } from "./parts";
 
-/* Favorites come first in the model menu; any provider can be turned off. Models are browsed and
-   starred in the model menu, the one place with search, makers and details.
-   The provider list comes from the api.routstr.com directory when it answers, otherwise from the
-   list the chat itself found (the SDK's Nostr discovery, saved on this device). */
-
-type Provider = { name: string; url: string };
-
-function useProviders() {
-  const catalog = useCatalogService();
-  const [all, setAll] = useState<Provider[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [tries, setTries] = useState(0);
+// The SDK decides which endpoints are available on this network. The
+// directory can supply friendly names, even if it answers after discovery.
+function useProviderNames() {
+  const [names, setNames] = useState(new Map<string, string>());
   useEffect(() => {
+    const controller = new AbortController();
     const tor = isTorContext();
-    let dead = false;
-    (async () => {
+    void (async () => {
       try {
-        const res = await fetch("https://api.routstr.com/v1/providers/");
-        if (!res.ok) throw new Error("providers");
-        const data = await res.json();
-        let list: Provider[] = (data?.providers ?? [])
-          .map((p: { name?: string; endpoint_url?: string }) => {
-            const eps = getProviderEndpoints(p as never, tor);
-            if (!eps.length) return null;
-            return { name: p.name || p.endpoint_url || eps[0], url: eps[0] };
-          })
-          .filter(Boolean) as Provider[];
-        if (
-          typeof window !== "undefined" &&
-          window.location.hostname === "chat.routstr.com"
-        )
-          list = list.filter((p) => !p.url.includes("staging"));
-        if (process.env.NODE_ENV === "development") {
-          const dev = getProviderEndpoints(
-            { endpoint_url: "http://localhost:8000/" } as never,
-            tor
-          );
-          if (dev.length) list = [...list, { name: "Localhost", url: dev[0] }];
+        const res = await fetch("https://api.routstr.com/v1/providers/", { signal: controller.signal });
+        if (!res.ok) return;
+        const { providers }: { providers: ProviderDirectoryEntry[] } = await res.json();
+        const labels = new Map<string, string>();
+        for (const entry of providers) {
+          if (!entry.name) continue;
+          for (const url of getProviderEndpoints(entry, tor)) labels.set(url, entry.name);
         }
-        if (!dead)
-          setAll(
-            list.sort((a, b) =>
-              (a.name || a.url).localeCompare(b.name || b.url)
-            )
-          );
+        setNames(labels);
       } catch {
-        // the directory is gone or unreachable: the providers the chat already routes to
-        const saved = (catalog?.providers() ?? []).map((url) => ({ name: hostOf(url), url }));
-        if (!dead) {
-          setAll(saved.sort((a, b) => a.name.localeCompare(b.name)));
-          setFailed(!saved.length);
-        }
-      } finally {
-        if (!dead) setLoading(false);
+        // Offline or no directory: the addresses work on their own.
       }
     })();
-    return () => {
-      dead = true;
-    };
-  }, [tries]);
-  const retry = () => {
-    setTries((t) => t + 1);
-    setLoading(true);
-    setFailed(false);
-  };
-  return { all, loading, failed, retry };
+    return () => controller.abort();
+  }, []);
+  return names;
 }
 
 export default function Models() {
   const pick = useModelPick();
-  const { models } = useCatalogModels();
+  const { models, loading, off, turnedOff } = useCatalogModels();
   const catalog = useCatalogService();
-  const toast = useToast();
-  const tor = isTorContext();
-  const {
-    all: providers,
-    loading: provLoading,
-    failed: provFailed,
-    retry: provRetry,
-  } = useProviders();
-  const { off, turnedOff } = useCatalogModels();
-  const norm = (u: string) => normalizeProviderUrl(u, tor) ?? "";
-  const isOff = (u: string) => off.includes(norm(u));
-  // off after Routstr's review, not by you: only a review turns it back on
-  const byReview = (u: string) => isOff(u) && !turnedOff.includes(norm(u));
+  const names = useProviderNames();
+  const providers = (catalog?.providers() ?? [])
+    .filter((url) => window.location.hostname !== "chat.routstr.com" || !url.includes("staging"))
+    .map((url) => ({ url, name: names.get(url) || hostOf(url) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const provLoading = loading && !providers.length;
 
   /* ── favorites ─────────────────────────────────────────────────────────── */
   const favs = useMemo(
@@ -150,12 +100,8 @@ export default function Models() {
   const [clearAsk, setClearAsk] = useState(false);
 
   /* ── providers ─────────────────────────────────────────────────────────── */
-  const toggleProv = (url: string) => {
-    const n = norm(url);
-    if (n && !byReview(url)) catalog?.setProviderOn(n, turnedOff.includes(n));
-  };
-  const allOn = () => catalog?.allProvidersOn();
-  const onN = providers.length - providers.filter((p) => isOff(p.url)).length;
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const onN = providers.filter(({ url }) => !off.includes(url)).length;
 
   return (
     <>
@@ -278,60 +224,47 @@ export default function Models() {
         k="Providers"
         kv={providers.length ? `${onN} of ${providers.length} on` : ""}
       >
-        {/* nothing to switch: one plain line, no setting row without a control (the failure and its
-            Try again are said once, above) */}
-        {!provLoading && !providers.length ? (
-          <p className="st-rn st-pad">Your provider choices are kept for when the list loads.</p>
+        {!providers.length ? (
+          <Row title={provLoading ? "Finding providers…" : "No providers found"}>
+            {!provLoading && <Btn onClick={() => void catalog?.refresh()}>Try again</Btn>}
+          </Row>
         ) : (
-        <Row
-          title="Use every provider"
-          note={
-            provLoading
-              ? "Finding the providers…"
-              : onN === providers.length
-                  ? "Replies are routed to all of them."
-                  : onN === 0
-                    ? "None are on, so replies have nowhere to go."
-                    : `${onN} of ${providers.length} are on. Replies go only to those.`
-          }
-        >
-          {/* no switch that turns every provider off at one tap (replies would have nowhere to go):
-              all on is said by the note; otherwise one button puts them all back */}
-          {providers.some((p) => turnedOff.includes(norm(p.url))) && <Btn onClick={allOn}>Turn all on</Btn>}
-        </Row>
+          <Row
+            title="Who can answer"
+            note={onN ? "Chat only sends messages and payments to providers you turn on." : "Turn on a provider to send a message."}
+          >
+            {providers.some(({ url }) => turnedOff.includes(url)) && (
+              <Btn onClick={() => catalog?.allProvidersOn()}>Restore approved</Btn>
+            )}
+          </Row>
         )}
         <div className="st-items st-provs">
-          {providers.map((p) => {
-            const n = catalog?.listing(norm(p.url)).length;
-            // a provider named by its host says it once
+          {providers.map(({ url, name }) => {
+            const on = !off.includes(url);
+            const needsConsent = !on && !turnedOff.includes(url);
+            const asking = needsConsent && confirm === url;
+            const toggle = () => {
+              setConfirm(needsConsent && !asking ? url : null);
+              if (!needsConsent) catalog?.setProviderOn(url, !on);
+            };
+            const count = catalog?.listing(url).length;
             const sub = [
-              p.name !== hostOf(p.url) && hostOf(p.url),
-              byReview(p.url) ? "Off after Routstr's review" : n && plural(n, "model"),
-            ]
-              .filter(Boolean)
-              .join(" · ");
+              name !== hostOf(url) && hostOf(url),
+              needsConsent ? "Off by default" : count && plural(count, "model"),
+            ].filter(Boolean).join(" · ");
             return (
-            <div
-              className="st-it noic"
-              key={p.url}
-              onClick={(e) =>
-                !(e.target as HTMLElement).closest("button") &&
-                toggleProv(p.url)
-              }
-            >
-              <span className="st-it-m">
-                <span className="st-it-t">{p.name}</span>
-                {sub && <span className="st-it-s">{sub}</span>}
-              </span>
-              <span className="st-it-r">
-                <Sw
-                  on={!isOff(p.url)}
-                  label={`Use ${p.name}`}
-                  disabled={byReview(p.url)}
-                  onChange={() => toggleProv(p.url)}
-                />
-              </span>
-            </div>
+              <div
+                className="st-it noic"
+                key={url}
+                onClick={(e) => !(e.target as HTMLElement).closest("button, .st-say") && toggle()}
+              >
+                <span className="st-it-m">
+                  <span className="st-it-t">{name}</span>
+                  {sub && <span className="st-it-s">{sub}</span>}
+                </span>
+                <Sw on={on} label={`Use ${name}`} onChange={toggle} />
+                {asking && <AllowProvider url={url} close={() => setConfirm(null)} />}
+              </div>
             );
           })}
         </div>
@@ -347,6 +280,40 @@ export default function Models() {
         )}
       </Grp>
     </>
+  );
+}
+
+function AllowProvider({ url, close }: { url: string; close(): void }) {
+  const catalog = useCatalogService();
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState("");
+  const allow = async () => {
+    if (!catalog) return;
+    setChecking(true);
+    try {
+      if (await catalog.allowProvider(url)) close();
+      else setProblem("Routstr has flagged this provider. It will stay off.");
+    } catch {
+      setProblem("Couldn’t check this provider’s review. Try again later.");
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <Say
+      warn
+      acts={
+        <>
+          <Btn disabled={checking} onClick={close}>Keep off</Btn>
+          {!problem && <Btn disabled={checking} busy={checking && "Checking…"} onClick={allow}>Turn on</Btn>}
+        </>
+      }
+    >
+      <p>
+        Routstr hasn’t approved <b>{url}</b>.{" "}
+        {problem || "Only turn it on if you trust it with your messages and payments."}
+      </p>
+    </Say>
   );
 }
 

@@ -2,7 +2,7 @@ import { NEVER } from "rxjs";
 import chatModels from "@/features/catalog/chat-models.json";
 import imageModels from "@/features/catalog/image-models.json";
 import type { WatchLatest } from "@/features/catalog/ports";
-import { CatalogService, PROVIDERS_OFF } from "@/features/catalog/service";
+import { CatalogService, PROVIDERS_OFF, PROVIDERS_ON } from "@/features/catalog/service";
 import type { Sdk } from "@/features/payments/ports";
 import { createSdk } from "@/platform/sdk";
 
@@ -30,10 +30,10 @@ export function createRouting(options: {
       ? window.localStorage
       : { getItem: () => null, setItem: () => {} },
   });
-  // providers turned off in another tab are off here too
+  // The same provider choices apply in every tab.
   if (browser) {
     window.addEventListener("storage", (event) => {
-      if (event.key === PROVIDERS_OFF) catalog.reloadTurnedOff();
+      if (event.key === PROVIDERS_OFF || event.key === PROVIDERS_ON) catalog.reloadProviders();
     });
   }
   const payments: Sdk = {
@@ -41,6 +41,7 @@ export function createRouting(options: {
     pictures: sdk.pictures,
     client: sdk.client,
     cost: sdk.cost,
+    sentAt: sdk.sentAt,
     warm: () => catalog.warm(),
     ensureNode: (url) => catalog.ensureNode(url),
     torMode: sdk.torMode,

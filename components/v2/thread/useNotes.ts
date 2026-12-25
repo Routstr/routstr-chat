@@ -7,32 +7,33 @@ type Run = { parentId?: string; getSnapshot(): RunSnapshot };
 const NONE: Run[] = [];
 const LOST = [UNANSWERED];
 
-/** What a request left to say once it ended: why it failed, that you stopped
- *  it, or that its answer could not be saved. None when it answered. */
-function noteOf({ phase, error, warning, message }: RunSnapshot): Message | null {
+/** What a request left to say once it ended: that its answer could not be
+ *  saved, why it failed, or that you stopped it. None when it answered. */
+function noteOf({ phase, error, unsaved }: RunSnapshot): Message | null {
+  if (unsaved) return { role: "system", content: unsaved };
   if (phase === "failed") return { role: "system", content: error ?? "Something went wrong." };
   if (phase === "stopped") return { role: "system", content: "Generation stopped." };
-  if (phase === "done" && warning && message && !message._eventId) return { role: "system", content: warning };
   return null;
 }
 
 /** What the last requests left to say: the notes of the runs since the last
- *  one that answered, oldest first. */
+ *  one that brought words, oldest first. */
 export function notesOf(runs: RunSnapshot[]): Message[] {
   const notes: Message[] = [];
   for (let i = runs.length - 1; i >= 0; i--) {
     const note = noteOf(runs[i]);
-    if (!note) break;
+    if (!note || (notes.length && runs[i].message)) break;
     notes.unshift(note);
   }
   return notes;
 }
 
-/** The notes after a chat's last message. Failed tries of one question pile
+/** The notes after a chat's last message, and the words the last request they are
+ *  about left before it stopped or broke off. Failed tries of one question pile
  *  up, so a repeat reads as "no reply after three tries"; an answer, or a new
  *  question, starts over. A question last with none, left by this tab's page
  *  going away mid-turn, says no answer was kept. */
-export function useNotes(conversationId: string | null, questionId: string | undefined, lastId: string | undefined): Message[] {
+export function useNotes(conversationId: string | null, questionId: string | undefined, lastId: string | undefined): { notes: Message[]; left?: Message } {
   const chat = useAccountChat()?.chat;
   const snapshot = useRun(conversationId);
   // a turn that asked several models says each one's trouble in its own column
@@ -48,5 +49,6 @@ export function useNotes(conversationId: string | null, questionId: string | und
   if (run && ended && ours && !runs.includes(run)) runs = [...runs, run].slice(-10);
   if (seen.key !== key || seen.runs !== runs) setSeen({ key, runs });
   const notes = notesOf(runs.map((r) => r.getSnapshot()));
-  return notes.length || !conversationId || questionId !== lastId || !chat?.cutOff(conversationId) ? notes : LOST;
+  if (notes.length) return { notes, left: runs.at(-1)!.getSnapshot().message };
+  return { notes: conversationId && questionId === lastId && chat?.cutOff(conversationId) ? LOST : notes };
 }

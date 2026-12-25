@@ -67,6 +67,12 @@ describe("history codec", () => {
     });
   });
 
+  it("says how an answer that is not whole ended", () => {
+    for (const _ended of ["stopped", "cut"] as const)
+      expect(roundTrip({ role: "assistant", content: "Blind", _ended }).entry?.message._ended).toBe(_ended);
+    expect(roundTrip({ role: "assistant", content: "Blind" }).entry?.message).not.toHaveProperty("_ended");
+  });
+
   it("writes no parent tag for a message that has none, as main's migration did", () => {
     const { event, entry } = roundTrip({ role: "user", content: "old" });
 

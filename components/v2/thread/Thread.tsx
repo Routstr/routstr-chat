@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { toast } from "sonner";
 import { useOpenChat } from "../openChat";
 import { useCatalogModels } from "@/features/catalog/view";
-import { useAccountChat, useAsking, useReplyCosts, useRuns } from "@/features/chat/view";
+import { useAccountChat, useAsking, useReplyCosts, useReplyTimes, useRuns } from "@/features/chat/view";
 import { useHistory, useThread, type ThreadSlot } from "@/features/history/view";
 import { useTurnActions } from "../useActions";
 import { useAgain } from "../ui";
@@ -21,7 +21,7 @@ import { Mine } from "./mine/Mine";
 import { Tips } from "./Tips";
 import Live from "./Live";
 import { columnsOf, Together, type Column } from "./Together";
-import Trouble, { DECLINED, isStopped } from "./Trouble";
+import Trouble, { DECLINED } from "./Trouble";
 import { textOf } from "./content";
 
 const NO_SLOTS: ThreadSlot[] = [];
@@ -37,18 +37,16 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   const slots = useThread(activeConversationId) ?? NO_SLOTS;
   // the same branch with what each reply cost, then what the last requests left to say
   const costs = useReplyCosts();
+  const times = useReplyTimes();
   const messages = useMemo(
     () => slots.map(({ displayed: m }) => (costs[m._eventId] === undefined ? m : { ...m, satsSpent: costs[m._eventId] })),
     [slots, costs]
   );
-  const notes = useNotes(
+  const { notes, left } = useNotes(
     activeConversationId,
     slots.findLast((s) => s.displayed.role === "user")?.displayed._eventId,
     slots.at(-1)?.displayed._eventId
   );
-  // a stop after some words belongs to that answer
-  const stoppedAnswer = notes.length === 1 && isStopped(notes[0]) && slots.at(-1)?.displayed.role === "assistant";
-
   const modelOf = useCallback(
     (id?: string) => (id ? models.find((x) => x.id === id) ?? (selectedModel?.id === id ? selectedModel : undefined) : undefined),
     [models, selectedModel]
@@ -67,6 +65,10 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   // followed: the thread draws again when the stored one lands, and not per word
   const chat = useAccountChat()?.chat;
   const streamingText = (liveHere && activeConversationId && chat?.getRuns(activeConversationId)[0]?.getSnapshot().text) || "";
+  // words history could not take: the run still holds them
+  const unkept = !liveHere && left && !left._eventId ? left : null;
+  // a stop shows on the answer itself; the note about one that broke off only under that version
+  const noted = notes.length > 0 && (!left?._eventId || (left._ended === "cut" && left._eventId === slots.at(-1)?.displayed._eventId));
 
   // stable handlers, so memoised messages do not re-render on every token
   const slotsRef = useRef(slots);
@@ -175,6 +177,8 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
 
   const lastSlot = slots[slots.length - 1];
   const lastUserDepth = slots.findLastIndex((s) => s.displayed.role === "user");
+  // the answers to the last question, a new one included
+  const answerAt = lastUserDepth + 1;
   const lastUser = slots[lastUserDepth];
   const userKey = lastUser ? `${lastUserDepth}:${lastUser.displayed._createdAt}` : null;
 
@@ -437,7 +441,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   if (wasLive !== liveHere) {
     setWasLive(liveHere);
     const last = slots[slots.length - 1]?.displayed;
-    if (!liveHere && last?.role === "assistant") setSaid(`${fullName(last._modelId)} ${stoppedAnswer ? "stopped part way" : "answered"}.`);
+    if (!liveHere && last?.role === "assistant") setSaid(`${fullName(last._modelId)} ${(left ?? last)._ended ? "stopped part way" : "answered"}.`);
   }
 
   return (
@@ -470,25 +474,30 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             if (columns)
               return (
                 <Together key={slot.keys[0]} depth={depth} columns={columns.map(priced)} lit={key} decided={depth < slots.length - 1 || (!others.length && selectedModel?.id === msg._modelId)} first={slot === tried ? runs[0].model : undefined}
-                  seen={turnedTo(slot.displayed._prevId)} onSee={turnTo(slot.displayed._prevId)} live={false} isLast={isLast} busy={liveHere}
+                  times={times} seen={turnedTo(slot.displayed._prevId)} onSee={turnTo(slot.displayed._prevId)} live={false} isLast={isLast} busy={liveHere}
                   prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onGoOn={(k, model) => goOn(depth, k, model)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
               );
             if (DECLINED.test(textOf(msg.content)))
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
             return (
-              <Answer key={key} msg={msg} index={depth} {...v} isLast={isLast} busy={liveHere}
-                label={modelName(msg._modelId)} full={fullName(msg._modelId)} stopped={stoppedAnswer && depth === slots.length - 1} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
+              <Answer key={key} msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
+                label={modelName(msg._modelId)} full={fullName(msg._modelId)} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
             );
           })
         )}
-        {!liveHere && notes.length > 0 && !stoppedAnswer && !inColumns && (
-          <Trouble msgs={notes} index={slots.length} isLast label={modelName(selectedModel?.id)} model={fullName(selectedModel?.id)} onEdit={setEditing} />
+        {unkept && !inColumns && (
+          <Answer msg={unkept} index={answerAt} depth={answerAt} vAt={1} vOf={1} isLast busy={false}
+            label={modelName(unkept._modelId)} full={fullName(unkept._modelId)} painted={painted(unkept._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
+        )}
+        {!liveHere && noted && !inColumns && (
+          <Trouble msgs={notes} index={answerAt} isLast label={modelName(selectedModel?.id)} model={fullName(selectedModel?.id)} kept={left?._ended === "cut"} onEdit={setEditing} />
         )}
         {together ? (
           <Together
             key={userKey ?? "live"}
-            depth={slots.length}
+            depth={answerAt}
             columns={runs.map((run) => ({ model: run.model ?? "", keys: [], at: 0, run })).sort((a, b) => (a.model < b.model ? -1 : 1))}
+            times={times}
             first={runs[0].model}
             seen={turnedTo(runs[0].parentId)}
             onSee={turnTo(runs[0].parentId)}
