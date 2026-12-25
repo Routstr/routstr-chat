@@ -124,15 +124,16 @@ export class HistoryStore {
   }
 
   /** Shows a message just written here, even where an older version was picked.
-   *  A half answer moves the chat off its own model's older ones only: where it
-   *  goes on from then is `buildThread`'s to say, the same as after a reload. */
+   *  Where several models answered, a half answer leaves the chat on another's
+   *  whole one; if it was not on one, `buildThread` says, as after a reload. */
   show(conversationId: string, eventId: string): void {
     const slots = this.getThread(conversationId) ?? [];
     const depth = slots.findIndex((slot) => slot.keys.includes(eventId));
     if (depth === -1) return;
     const { keys, versions, displayed } = slots[depth];
     const message = versions[keys.indexOf(eventId)];
-    if (!message._ended) this.selectVersion(conversationId, depth, eventId);
+    const alone = versions.every((v) => v._modelId === message._modelId);
+    if (!message._ended || alone) this.selectVersion(conversationId, depth, eventId);
     else if (displayed._ended || displayed._modelId === message._modelId) this.pick(this.records.get(conversationId)!, depth);
   }
 

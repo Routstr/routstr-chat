@@ -87,6 +87,8 @@ describe("HistoryStore", () => {
     // the model it was on, tried again: another's whole one, never its own half or older one
     expect(goesOnFrom([b, a], "a", answer("a2", "ma", 104, "cut"))).toEqual(["b", "b"]);
     expect(goesOnFrom([b, a], "a", answer("a2", "ma", 104, "stopped"))).toEqual(["b", "b"]);
+    // both tried again and half: a whole older one still comes before them
+    expect(goesOnFrom([b, a, answer("b2", "mb", 104, "cut")], "b", answer("a2", "ma", 105, "cut"))).toEqual(["b", "a"]);
     // another model tried again: the one picked stays
     expect(goesOnFrom([b, c, a], "b", answer("a2", "ma", 104, "cut"))).toEqual(["b", "c"]);
     // one model alone: its newest try shows

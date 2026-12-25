@@ -63,6 +63,7 @@ export default function Trouble({
   label,
   model,
   kept,
+  keptAt,
   noRoom,
   onEdit,
   onRetry,
@@ -75,6 +76,8 @@ export default function Trouble({
   model: string;
   /** The words that arrived before it stand above this. */
   kept?: boolean;
+  /** The version that holds those words, while another one stands above this. */
+  keptAt?: number;
   /** No place left beside it for another model's answer. */
   noRoom?: boolean;
   /** Opens one of your messages for editing. */
@@ -139,8 +142,8 @@ export default function Trouble({
   // the SDK pays from one mint the provider takes: the sats may be elsewhere, or split
   const elsewhere = /No funded mint accepted by/i.test(raw);
   const fullest = /largest (?:accepted )?mint balance: (\d+)/i.exec(raw)?.[1];
-  let head = kept ? "The answer broke off." : "Something went wrong.";
-  let sub: React.ReactNode = kept ? "The words that arrived are kept." : "The request stopped before an answer came back.";
+  let head = keptAt ? "The new answer broke off." : kept ? "The answer broke off." : "Something went wrong.";
+  let sub: React.ReactNode = keptAt ? `The words that arrived are version ${keptAt}.` : kept ? "The words that arrived are kept." : "The request stopped before an answer came back.";
   let prime: React.ReactNode = canAct && (
     <button type="button" className="la-act la-prime" onClick={tryAgain}>
       <Icon name="retry" />

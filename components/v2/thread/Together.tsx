@@ -149,7 +149,7 @@ export function Together({
               />
             )}
             {c.run && (
-              <LiveColumn run={c.run} shown={c.shown?._eventId} depth={depth} label={nameOf(c.model)} full={fullOf(c.model)} painted={paints(c.model)} prompt={prompt} stored={!live} over={!busy} noRoom={noRoom}
+              <LiveColumn run={c.run} shown={c.shown?._eventId} keys={c.keys} depth={depth} label={nameOf(c.model)} full={fullOf(c.model)} painted={paints(c.model)} prompt={prompt} stored={!live} over={!busy} noRoom={noRoom}
                 onRetry={() => onRetry(depth, c.model)} onEdit={onEdit} />
             )}
             {c.shown && (
@@ -170,23 +170,23 @@ export function Together({
  *  off or was not kept, the words history could not take, and another try of
  *  this model. Under a `stored` answer, as a try again of it, until its own
  *  answer is kept. */
-function LiveColumn({ run, shown, depth, label, full, painted, prompt, stored, over, noRoom, onRetry, onEdit }: {
-  run: RequestRun; shown?: string; depth: number; label: string; full: string; painted: boolean; prompt: string; stored: boolean; over: boolean; noRoom: boolean; onRetry: () => void; onEdit: (index: number) => void;
+function LiveColumn({ run, shown, keys, depth, label, full, painted, prompt, stored, over, noRoom, onRetry, onEdit }: {
+  run: RequestRun; shown?: string; keys: string[]; depth: number; label: string; full: string; painted: boolean; prompt: string; stored: boolean; over: boolean; noRoom: boolean; onRetry: () => void; onEdit: (index: number) => void;
 }) {
   const snapshot = useRunOf(run);
   const message = snapshot?.message;
   const kept = message?._eventId;
   const cut = message?._ended === "cut";
-  if (stored && kept && !(cut && kept === shown)) return null;
+  if (stored && kept && !cut) return null;
   if (snapshot && (snapshot.phase === "failed" || (over && !kept))) {
     const said = notesOf([snapshot]);
     const msgs = said.length ? said : [{ role: "system" as const, content: snapshot.error ?? "No answer came." }];
     return (
       <>
-        {message && !(kept && kept === shown) && (
+        {message && !(kept && (stored || kept === shown)) && (
           <Answer msg={message} index={depth} depth={depth} vAt={1} vOf={1} isLast={over} busy={!over} label={label} full={full} painted={painted} onVersion={still} onRetry={onRetry} />
         )}
-        <Trouble msgs={msgs} index={depth} isLast={over} label={label} model={full} kept={cut} noRoom={noRoom} onEdit={onEdit} onRetry={onRetry} />
+        <Trouble msgs={msgs} index={depth} isLast={over} label={label} model={full} kept={cut} keptAt={stored && kept && kept !== shown ? keys.indexOf(kept) + 1 : undefined} noRoom={noRoom} onEdit={onEdit} onRetry={onRetry} />
       </>
     );
   }

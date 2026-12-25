@@ -22,12 +22,12 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
   const messages = slots.map((s) => s.displayed);
   const { models } = useCatalogModels();
   const compared = slots.filter((s) => s.versions.some((v) => v._modelId !== s.displayed._modelId) && hasWords([s.displayed]));
-  const last = compared.at(-1)?.displayed;
+  const last = compared.find((s) => s === slots.at(-1))?.displayed;
   // which of several models' answers the link has
-  const has =
-    last && last === messages.at(-1)
-      ? `Your last question has several answers. The link has the one from ${shortModelName(models.find((m) => m.id === last._modelId)?.name, last._modelId)}.`
-      : last && "Where several models answered, the link has the answer you went on from.";
+  const has = [
+    compared.length > (last ? 1 : 0) && "Where several models answered, the link has the answer you went on from.",
+    last && `Your last question has several answers. The link has the one from ${shortModelName(models.find((m) => m.id === last._modelId)?.name, last._modelId)}.`,
+  ].filter(Boolean);
   const empty = !hasWords(messages);
   const asking = useAsking(id);
   const chat = useConversations().find((c) => c.id === id);
@@ -69,7 +69,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
       <div className="pa-mid">
         {link && <p className="pa-secret">{link}</p>}
         {empty && messages.length > 0 && <p className="pa-hint">Nothing to share: this chat has only pictures and files.</p>}
-        {has && !asking && <p className="pa-hint">{has}</p>}
+        {has.length > 0 && !asking && <p className="pa-hint">{has.join(" ")}</p>}
         {asking && <p className="pa-hint">Wait for the answer to finish, so the link has it.</p>}
         {failed && (
           <p className="pa-hint" data-tone="warn">
