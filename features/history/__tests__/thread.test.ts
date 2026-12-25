@@ -88,6 +88,16 @@ describe("buildThread", () => {
     ).toEqual(["u1", "a1", "u2"]);
   });
 
+  it("goes on from a whole answer, not a newer one that broke off, unless the chat went on under that", () => {
+    const answers = [
+      msg("u1", "user", ROOT_ID, 100),
+      msg("whole", "assistant", "u1", 101),
+      { ...msg("cut", "assistant", "u1", 102), _ended: "cut" as const },
+    ];
+    expect(shown(answers)).toEqual(["u1", "whole"]);
+    expect(shown([...answers, msg("u2", "user", "cut", 103)])).toEqual(["u1", "cut", "u2"]);
+  });
+
   it("opens a chat of any length", () => {
     const long = Array.from({ length: 20_000 }, (_, i) => msg(`m${i}`, i % 2 ? "assistant" : "user", i ? `m${i - 1}` : ROOT_ID, i));
     expect(shown(long)).toHaveLength(20_000);

@@ -99,9 +99,13 @@ export function buildThread(
   return slots;
 }
 
-/** The sibling whose line was written to last; the newer on a tie. */
+/** The sibling whose line was written to last; the newer on a tie. An answer
+ *  that broke off, with nothing under it, comes after every whole one. */
 function latestLine(siblings: Stored[], lastWritten: ReadonlyMap<string, number>): number {
-  const writtenAt = (m: Stored) => lastWritten.get(m._eventId) ?? 0;
+  const writtenAt = (m: Stored) => {
+    const at = lastWritten.get(m._eventId) ?? 0;
+    return m._ended === "cut" && at === m._createdAt ? 0 : at;
+  };
   let best = 0;
   siblings.forEach((m, i) => {
     if (writtenAt(m) >= writtenAt(siblings[best])) best = i;

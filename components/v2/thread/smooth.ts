@@ -57,19 +57,10 @@ export function useSmoothText(target: string, live: boolean) {
   return smooth ? shown : target;
 }
 
-/* Reasoning is only kept while it streams (the SDK stores text-only answers
-   as plain strings). Remember it for this session, keyed by the answer it
-   led to, so the reasoning stays with the answer after it lands. */
-const memo = new Map<string, string>();
-const keyOf = (answer: string) => answer.trim().slice(0, 120);
-export const rememberThinking = (answer: string, text: string) => {
-  if (answer.trim() && text.trim()) memo.set(keyOf(answer), text);
-};
-export const recallThinking = (answer: string) => memo.get(keyOf(answer));
-
 /* Whether the reasoning was open when the live answer handed over (and had
    focus), so the stored answer keeps it as the reader left it. Read once. */
 const opened = new Map<string, { focus: boolean }>();
+const keyOf = (answer: string) => answer.trim().slice(0, 120);
 export const rememberOpen = (answer: string, focus: boolean) => {
   if (answer.trim()) opened.set(keyOf(answer), { focus });
 };

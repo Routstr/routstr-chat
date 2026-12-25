@@ -6,7 +6,7 @@ import { useRoom, type Phase } from "../room/RoomProvider";
 import { useUi } from "../ui";
 import Prose from "./Prose";
 import { cleanThinking, thinkingTopic } from "./content";
-import { rememberOpen, rememberThinking, useSmoothText } from "./smooth";
+import { rememberOpen, useSmoothText } from "./smooth";
 import { tokenMs, useReducedMotion } from "../motion";
 
 /* The answer on its way. One caret is born at send and breathes in the
@@ -187,11 +187,6 @@ export default function Live({
     if (phase === "stream") room.exhale();
   }, [phase]);
   useEffect(() => () => room.release(), [room]);
-
-  // keep the reasoning with the answer it produced, for the stored answer
-  useEffect(() => {
-    if (raw && thinking) rememberThinking(raw, thinking);
-  }, [raw, thinking]);
 
   // the topic sits after the verb; placed by a transform, so nothing re-lays
   // out. Set on the line, so the mark and the line's action read them too.

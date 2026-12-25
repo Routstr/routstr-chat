@@ -6,7 +6,6 @@ import type { ReplyTime } from "@/features/chat/view";
 import Prose from "../Prose";
 import StoredImage from "../StoredImage";
 import { parseContent } from "../content";
-import { recallThinking } from "../smooth";
 import { costLabel, stamp, type Go } from "../atoms/helpers";
 import { CiteCard } from "./CiteCard";
 import { Sources } from "./Sources";
@@ -55,7 +54,6 @@ export const Answer = memo(function Answer({
   onRetryWith?: (index: number) => void;
 }) {
   const parsed = useMemo(() => parseContent(msg.content), [msg.content]);
-  const remembered = parsed.thinking || recallThinking(parsed.text);
   // the cost settles after the words land: if it arrives while you watch, it counts up
   const costAtMount = useRef(msg.satsSpent);
   const roll = !costAtMount.current && msg.satsSpent ? msg.satsSpent : undefined;
@@ -97,7 +95,7 @@ export const Answer = memo(function Answer({
         <span className="rd-when">{stamp(msg._createdAt)}</span>
       </div>
       <div className="rd-body">
-        {remembered && <Thought text={remembered} answer={parsed.text} />}
+        {parsed.thinking && <Thought text={parsed.thinking} answer={parsed.text} />}
         <div className="rd-answer" ref={answer}>
           <div className="rd-ans-in">
             {parsed.text && <Prose content={parsed.text} />}
