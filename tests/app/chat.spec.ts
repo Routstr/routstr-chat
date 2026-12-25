@@ -100,7 +100,7 @@ test("a question whose reply was cut off by a reload can be asked again", async 
 });
 
 // what arrived before Stop stays, with its mark, whatever is asked again after it
-test("a stopped answer says so after a reload, and nothing about a retry of the answer before it", async ({ page, context, kit, appUrl }) => {
+test("a stopped answer says so after a reload, and nothing about a retry of the answer before it, which says so itself", async ({ page, context, kit, appUrl }) => {
   await v2.open(page, appUrl);
   await seedKitProvider(page, kit.coreUrl, "kit-cheap");
   await v2.fund(page, appUrl, await kit.mintToken(300));
@@ -118,7 +118,9 @@ test("a stopped answer says so after a reload, and nothing about a retry of the 
   await answers.first().getByRole("button", { name: "Try again", exact: true }).click();
   await asked;
   await v2.waitIdle(page);
-  await expect(page.locator(".la-trouble")).toHaveCount(0);
+  // why it failed stands under the answer asked again, and nowhere else
+  await expect(page.locator(".la-trouble")).toHaveCount(1);
+  await expect(answers.first().locator(":scope + .rd-sys")).toHaveCount(1);
 
   await page.reload();
   await v2.ready(page);
