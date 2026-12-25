@@ -701,6 +701,28 @@ describe("ChatService: several models at once", () => {
 
     expect(half).toMatchObject({ content: "half", _ended: "cut", _modelId: "m" });
     expect(history.branch("c").at(-1)?._eventId).toBe(whole?._eventId);
+
+    // tried again and broken off again, it is still not the one gone on from
+    const again = await chat.retry("c", 1, model);
+    await flush();
+    provider.calls[2].callbacks.onStreamingUpdate("half again");
+    provider.calls[2].fail(new Error("network error"));
+    expect(await again.replies[0]).toMatchObject({ content: "half again", _ended: "cut" });
+    expect(history.branch("c").at(-1)?._eventId).toBe(whole?._eventId);
+  });
+
+  it("goes on from the answer that was whole when Stop ended the others", async () => {
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+    provider.calls[0].callbacks.onStreamingUpdate("half");
+    provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].settle();
+    await turn.replies[1];
+    chat.stop("c");
+    provider.calls[0].settle();
+    await Promise.all(turn.replies);
+
+    expect(history.branch("c").at(-1)?.content).toBe("from o");
   });
 
   it("keeps the other answers when one model fails", async () => {

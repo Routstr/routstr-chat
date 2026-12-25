@@ -166,12 +166,14 @@ export class ChatService {
   ): Promise<Turn> {
     const claim = this.claim(conversationId);
     const branch = this.deps.history.branch(conversationId);
+    const shown = branch[depth];
     return this.answer(
       conversationId,
       claim,
       [model],
       branch.slice(0, depth),
-      parentAt(branch, depth)
+      parentAt(branch, depth),
+      shown?._modelId === model.id ? undefined : shown
     );
   }
 
@@ -244,7 +246,9 @@ export class ChatService {
     claim: AbortController,
     models: ChatModel[],
     history: Message[],
-    parentId: string
+    parentId: string,
+    /** Another model's answer, which the chat went on from until now. */
+    before?: StoredMessage
   ): Turn {
     const sent = Date.now();
     const runs = models.map((model) => new RequestRun(parentId, model.id));
@@ -255,7 +259,8 @@ export class ChatService {
       runs.map((run, i) => run.start(transports[i]))
     ).then(() => {});
     // the conversation is held until every answer is saved; then it goes on
-    // from the first model asked whose answer is whole, whichever answered last
+    // from the first model asked whose answer is whole, whichever answered
+    // last, or from the one before when none is
     const saved: (StoredMessage | undefined)[] = [];
     let unsaved = runs.length;
     const replies = runs.map((run, i) =>
@@ -264,8 +269,8 @@ export class ChatService {
         .then((reply) => (saved[i] = reply))
         .finally(() => {
           if (--unsaved > 0) return;
-          const first = saved.find((reply) => reply && reply._ended !== "cut") ?? saved.find(Boolean);
-          if (runs.length > 1 && first) this.deps.history.show(conversationId, first._eventId);
+          const first = [...saved, before].find((reply) => reply && !reply._ended) ?? saved.find(Boolean);
+          if (first) this.deps.history.show(conversationId, first._eventId);
           this.release(conversationId);
         })
     );

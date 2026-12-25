@@ -89,7 +89,7 @@ export function buildThread(
   while (siblings.length > 0) {
     const keys = siblings.map((m) => m._eventId);
     const pick = keys.indexOf(selected.get(slots.length) ?? "");
-    const displayedIndex = pick !== -1 ? pick : latestLine(siblings, lastWritten);
+    const displayedIndex = pick !== -1 ? pick : latestLine(siblings, lastWritten, children);
     const versions = siblings.map((m) => ({ ...m, _prevId: parent }));
     const displayed = versions[displayedIndex];
     slots.push({ keys, versions, displayed, displayedIndex });
@@ -100,12 +100,16 @@ export function buildThread(
 }
 
 /** The sibling whose line was written to last; the newer on a tie. An answer
- *  that broke off, with nothing under it, comes after every whole one. */
-function latestLine(siblings: Stored[], lastWritten: ReadonlyMap<string, number>): number {
-  const writtenAt = (m: Stored) => {
-    const at = lastWritten.get(m._eventId) ?? 0;
-    return m._ended === "cut" && at === m._createdAt ? 0 : at;
-  };
+ *  that broke off or was stopped, with nothing under it, comes after another
+ *  model's whole one. */
+function latestLine(
+  siblings: Stored[],
+  lastWritten: ReadonlyMap<string, number>,
+  children: ReadonlyMap<string, Stored[]>
+): number {
+  const behind = (m: Stored) =>
+    m._ended && !children.has(m._eventId) && siblings.some((o) => !o._ended && o._modelId !== m._modelId);
+  const writtenAt = (m: Stored) => (behind(m) ? 0 : (lastWritten.get(m._eventId) ?? 0));
   let best = 0;
   siblings.forEach((m, i) => {
     if (writtenAt(m) >= writtenAt(siblings[best])) best = i;

@@ -88,14 +88,17 @@ describe("buildThread", () => {
     ).toEqual(["u1", "a1", "u2"]);
   });
 
-  it("goes on from a whole answer, not a newer one that broke off, unless the chat went on under that", () => {
-    const answers = [
+  it("goes on from a whole answer, not another model's newer half, unless the chat went on under that", () => {
+    const half = (_modelId: string, _ended: "cut" | "stopped") => [
       msg("u1", "user", ROOT_ID, 100),
-      msg("whole", "assistant", "u1", 101),
-      { ...msg("cut", "assistant", "u1", 102), _ended: "cut" as const },
+      { ...msg("whole", "assistant", "u1", 101), _modelId: "m" },
+      { ...msg("half", "assistant", "u1", 102), _modelId, _ended },
     ];
-    expect(shown(answers)).toEqual(["u1", "whole"]);
-    expect(shown([...answers, msg("u2", "user", "cut", 103)])).toEqual(["u1", "cut", "u2"]);
+    expect(shown(half("o", "cut"))).toEqual(["u1", "whole"]);
+    expect(shown(half("o", "stopped"))).toEqual(["u1", "whole"]);
+    expect(shown([...half("o", "cut"), msg("u2", "user", "half", 102)])).toEqual(["u1", "half", "u2"]);
+    // the same model tried again: the newest try shows, as it did when it ended
+    expect(shown(half("m", "cut"))).toEqual(["u1", "half"]);
   });
 
   it("opens a chat of any length", () => {

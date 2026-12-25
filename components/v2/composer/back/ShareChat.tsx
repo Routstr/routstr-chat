@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import { useCatalogModels } from "@/features/catalog/view";
 import { useAsking } from "@/features/chat/view";
 import { titleOf, useConversations, useHistory, useThread } from "@/features/history/view";
 import { hasWords, linkTo, useShare } from "@/features/share/view";
+import { shortModelName } from "../../format";
 import { useOpenChat } from "../../openChat";
 import { useUi } from "../../ui";
 import { useCopy } from "../../wallet/bits";
@@ -16,7 +18,13 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
   const share = useShare();
   const history = useHistory();
   const { id } = useOpenChat();
-  const messages = useThread(id)?.map((s) => s.displayed) ?? [];
+  const slots = useThread(id) ?? [];
+  const messages = slots.map((s) => s.displayed);
+  // several models answered the last question: which answer the link has is said
+  const { models } = useCatalogModels();
+  const last = slots.at(-1);
+  const model = last?.displayed._modelId;
+  const oneOf = last?.versions.some((v) => v._modelId !== model) && hasWords([last.displayed]) && shortModelName(models.find((m) => m.id === model)?.name, model);
   const empty = !hasWords(messages);
   const asking = useAsking(id);
   const chat = useConversations().find((c) => c.id === id);
@@ -58,6 +66,7 @@ export default function ShareChat({ say }: { say: (t: string) => void }) {
       <div className="pa-mid">
         {link && <p className="pa-secret">{link}</p>}
         {empty && messages.length > 0 && <p className="pa-hint">Nothing to share: this chat has only pictures and files.</p>}
+        {oneOf && !asking && <p className="pa-hint">Your last question has several answers. The link has the one from {oneOf}.</p>}
         {asking && <p className="pa-hint">Wait for the answer to finish, so the link has it.</p>}
         {failed && (
           <p className="pa-hint" data-tone="warn">

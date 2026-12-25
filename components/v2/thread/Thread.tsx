@@ -441,7 +441,8 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   if (wasLive !== liveHere) {
     setWasLive(liveHere);
     const last = slots[slots.length - 1]?.displayed;
-    if (!liveHere && last?.role === "assistant") setSaid(`${fullName(last._modelId)} ${(left ?? last)._ended ? "stopped part way" : "answered"}.`);
+    const ended = left ?? last;
+    if (!liveHere && last?.role === "assistant") setSaid(`${fullName(ended._modelId)} ${ended._ended ? "stopped part way" : "answered"}.`);
   }
 
   return (
