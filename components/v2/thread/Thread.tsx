@@ -479,7 +479,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
                   prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onGoOn={(k, model) => goOn(depth, k, model)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
               );
             if (textOf(msg.content).trim() === DECLINED)
-              return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
+              return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} versions={{ at: v.vAt, of: v.vOf, go: (d) => onVersion(depth, d) }} onEdit={setEditing} />;
             return (
               <Answer key={key} msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
                 label={modelName(msg._modelId)} full={fullName(msg._modelId)} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />

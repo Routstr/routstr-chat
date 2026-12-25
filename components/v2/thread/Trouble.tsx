@@ -10,6 +10,7 @@ import { useTurnActions } from "../useActions";
 import { useMoney } from "../useMoney";
 import { useUi } from "../ui";
 import { Icon } from "../icons";
+import { Vers } from "./atoms/Vers";
 import { textOf } from "./content";
 
 /* Where it stopped, what happened in plain words, and the one thing to do.
@@ -64,6 +65,7 @@ export default function Trouble({
   kept,
   keptAt,
   noRoom,
+  versions,
   onEdit,
   onRetry,
 }: {
@@ -79,6 +81,8 @@ export default function Trouble({
   keptAt?: number;
   /** No place left beside it for another model's answer. */
   noRoom?: boolean;
+  /** Where it is a version of the answer: the way to the others. */
+  versions?: React.ComponentProps<typeof Vers>;
   /** Opens one of your messages for editing. */
   onEdit: (index: number) => void;
   /** Asks again; by default the model in use answers it at `index`. */
@@ -215,8 +219,11 @@ export default function Trouble({
     );
     second = switcher;
   } else if (kind === "declined") {
-    head = "The provider declined this request.";
-    sub = "Their filter stopped it before the model answered. Rewording it, or another model, may help.";
+    if (kept) sub = <>The provider&apos;s filter stopped it. {sub}</>;
+    else {
+      head = "The provider declined this request.";
+      sub = "Their filter stopped it before the model answered. Rewording it, or another model, may help.";
+    }
     // the question this answered: the nearest message of yours above it
     const mine = (() => {
       for (let i = index - 1; i >= 0; i--) if (slots?.[i]?.displayed.role === "user") return i;
@@ -235,7 +242,7 @@ export default function Trouble({
   const showMore = many || kind === "unknown" || kind === "unsaved";
 
   return (
-    <div className={`rd-msg rd-ai rd-sys la${isLast ? " is-last" : ""}`} role="alert">
+    <div className={`rd-msg rd-ai rd-sys la${isLast ? " is-last" : ""}`} data-index={versions && index} role="alert">
       <div className="rd-who" aria-hidden="true">
         <span className="rd-who-n">{label}</span>
       </div>
@@ -307,6 +314,11 @@ export default function Trouble({
             </div>
           )}
         </div>
+        {versions && versions.of > 1 && (
+          <div className="rd-strip">
+            <Vers {...versions} />
+          </div>
+        )}
       </div>
     </div>
   );

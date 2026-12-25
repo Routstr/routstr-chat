@@ -87,7 +87,8 @@ export class RequestRun {
 
   /** `parentId`: the message the answer hangs off, the question it answers;
    *  `model`: the model asked; `beside`: another model answers it too, so a
-   *  refusal is why this one failed; alone it is kept, as an answer not whole. */
+   *  refusal is why this one failed. Alone, and before any words, it is kept
+   *  as an answer that is not whole. */
   constructor(
     readonly parentId?: string,
     readonly model?: string,
@@ -170,7 +171,7 @@ export class RequestRun {
     },
     onMessageAppend: (message) => {
       const refused = message.content === DECLINED;
-      if (message.role === "system" || (refused && this.beside)) {
+      if (message.role === "system" || (refused && (this.beside || this.snapshot.text.trim()))) {
         // the SDK's own notes are plain text
         this.finish("failed", { error: String(message.content) });
       } else {
