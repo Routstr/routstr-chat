@@ -10,7 +10,7 @@ import type {
 } from "./ports";
 import type { ReplyCosts, ReplyTimes } from "./costs";
 import { instructed } from "./question";
-import { RequestRun, type Transport } from "./run";
+import { DECLINED, RequestRun, type Transport } from "./run";
 
 const ROOT_ID = "0".repeat(64);
 // a signer that never answers must not hold a turn: main gave up after 5 s
@@ -173,7 +173,7 @@ export class ChatService {
       [model],
       branch.slice(0, depth),
       parentAt(branch, depth),
-      versions?.some((version) => version._modelId !== model.id)
+      versions?.some((v) => v._modelId !== model.id && v.content !== DECLINED)
     );
   }
 

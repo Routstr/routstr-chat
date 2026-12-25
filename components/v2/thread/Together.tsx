@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { MOST_MODELS, useRunOf, type ReplyTime, type RequestRun } from "@/features/chat/view";
+import { DECLINED, MOST_MODELS, useRunOf, type ReplyTime, type RequestRun } from "@/features/chat/view";
 import type { ThreadSlot } from "@/features/history/view";
 import { Answer } from "./answer/Answer";
+import { textOf } from "./content";
 import type { Go } from "./atoms/helpers";
 import { Icon } from "../icons";
 import Live from "./Live";
@@ -35,10 +36,12 @@ const still = () => {};
  *  turn, whichever answers first. */
 export function columnsOf(slot: ThreadSlot, runs: readonly RequestRun[]): Column[] | null {
   const turn = runs[0]?.parentId === slot.displayed._prevId ? runs : [];
-  const models = [...new Set([...turn.map((r) => r.model ?? ""), ...slot.versions.map((v) => v._modelId ?? "")])].sort();
+  // a refusal is no answer: the model you switched to answers alone
+  const answers = slot.versions.filter((v) => textOf(v.content).trim() !== DECLINED);
+  const models = [...new Set([...turn.map((r) => r.model ?? ""), ...answers.map((v) => v._modelId ?? "")])].sort();
   if (models.length < 2 || models.length > MOST_MODELS) return null;
   return models.map((model) => {
-    const versions = slot.versions.filter((v) => (v._modelId ?? "") === model);
+    const versions = answers.filter((v) => (v._modelId ?? "") === model);
     const shown = versions.find((v) => v._eventId === slot.displayed._eventId) ?? versions.at(-1);
     const keys = versions.map((v) => v._eventId);
     return { model, shown, keys, at: shown ? keys.indexOf(shown._eventId) : 0, run: turn.find((r) => r.model === model) };

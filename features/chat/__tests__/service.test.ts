@@ -752,6 +752,22 @@ describe("ChatService: several models at once", () => {
     }
   });
 
+  it("keeps a refusal that is the only answer, never as a whole one, whichever model is asked", async () => {
+    const refusal = { role: "assistant" as const, content: "Your request was denied due to content filtering." };
+    const turn = await chat.send("c", "Q1", model);
+    await flush();
+    provider.calls[0].callbacks.onMessageAppend(refusal);
+    provider.calls[0].settle();
+    await turn.replies[0];
+    const switched = await chat.retry("c", 1, other);
+    await flush();
+    provider.calls[1].callbacks.onMessageAppend(refusal);
+    provider.calls[1].settle();
+
+    expect(await turn.replies[0]).toMatchObject({ ...refusal, _ended: "cut" });
+    expect(await switched.replies[0]).toMatchObject({ ...refusal, _ended: "cut" });
+  });
+
   it("stops every model at Stop, keeping what arrived", async () => {
     const turn = await chat.send("c", "Q1", model, other);
     await flush();

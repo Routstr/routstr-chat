@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useOpenChat } from "../openChat";
-import { DECLINED, useAsking } from "@/features/chat/view";
+import { useAsking } from "@/features/chat/view";
 import { useThread } from "@/features/history/view";
 import { NODE_SAYS } from "@/features/payments/view";
 import type { Message } from "@/types/chat";
@@ -30,7 +30,7 @@ export const kindOf = (raw: string): Kind => {
   if (Object.values<string>(NODE_SAYS).includes(t)) return "node";
   // a dropped connection reads as the SDK's refund step failing ("returned -1"): no answer came back
   if (/did not respond|timed? ?out|no response|returned -1|network error/i.test(t)) return "noanswer";
-  if (DECLINED.test(t) || /content filtering/i.test(t)) return "declined";
+  if (/content filtering/i.test(t)) return "declined";
   // the provider's mint turning its payments away for a moment
   if (/rate-limiting|rate limited/i.test(t)) return "busy";
   if (/insufficient|not enough|balance|no funded mint/i.test(t)) return "funds";

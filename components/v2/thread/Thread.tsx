@@ -478,7 +478,7 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
                   times={times} seen={turnedTo(slot.displayed._prevId)} onSee={turnTo(slot.displayed._prevId)} live={false} isLast={isLast} busy={liveHere}
                   prompt="" nameOf={modelName} fullOf={fullName} paints={painted} onShow={(k) => onShow(depth, k)} onGoOn={(k, model) => goOn(depth, k, model)} onRetry={onRetry} onRetryWith={onRetryWith} onEdit={setEditing} />
               );
-            if (DECLINED.test(textOf(msg.content)))
+            if (textOf(msg.content).trim() === DECLINED)
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} onEdit={setEditing} />;
             return (
               <Answer key={key} msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
