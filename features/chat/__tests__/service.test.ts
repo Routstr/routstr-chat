@@ -756,6 +756,7 @@ describe("ChatService: several models at once", () => {
     const refusal = { role: "assistant" as const, content: "Your request was denied due to content filtering." };
     const turn = await chat.send("c", "Q1", model);
     await flush();
+    provider.calls[0].callbacks.onThinkingUpdate("some reasoning");
     provider.calls[0].callbacks.onMessageAppend(refusal);
     provider.calls[0].settle();
     await turn.replies[0];
@@ -775,6 +776,14 @@ describe("ChatService: several models at once", () => {
 
     expect(await midway.replies[0]).toMatchObject({ content: "some words", _ended: "cut" });
     expect(midway.runs[0].getSnapshot().error).toBe(refusal.content);
+
+    const again = await chat.retry("c", 1, model);
+    await flush();
+    provider.calls[3].callbacks.onMessageAppend(refusal);
+    provider.calls[3].settle();
+
+    expect(await again.replies[0]).toBeUndefined();
+    expect(history.branch("c").at(-1)?.content).toBe("some words");
   });
 
   it("stops every model at Stop, keeping what arrived", async () => {

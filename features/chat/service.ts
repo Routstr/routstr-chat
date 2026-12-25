@@ -173,7 +173,7 @@ export class ChatService {
       [model],
       branch.slice(0, depth),
       parentAt(branch, depth),
-      versions?.some((v) => v._modelId !== model.id && v.content !== DECLINED)
+      versions?.some((v) => v.content !== DECLINED)
     );
   }
 

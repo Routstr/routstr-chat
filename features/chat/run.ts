@@ -86,7 +86,7 @@ export class RequestRun {
   private resolveEnded!: () => void;
 
   /** `parentId`: the message the answer hangs off, the question it answers;
-   *  `model`: the model asked; `beside`: another model answers it too, so a
+   *  `model`: the model asked; `beside`: another answer is there or on its way, so a
    *  refusal is why this one failed. Alone, and before any words, it is kept
    *  as an answer that is not whole. */
   constructor(
@@ -175,7 +175,7 @@ export class RequestRun {
         // the SDK's own notes are plain text
         this.finish("failed", { error: String(message.content) });
       } else {
-        this.finish("done", { message: this.withThinking(refused ? { ...message, _ended: "cut" } : message) });
+        this.finish("done", { message: refused ? { ...message, _ended: "cut" } : this.withThinking(message) });
       }
     },
     // Arrives after the answer has ended, and still belongs to this request
