@@ -62,6 +62,9 @@ const nextFrame = (flush: () => void) => {
   else queueMicrotask(flush);
 };
 
+/** What the SDK gives as the answer when a provider's filter refuses a question. */
+export const DECLINED = /^Your request was denied due to content filtering/i;
+
 /**
  * One paid request, owned outside React. It ends when the answer ends (or at
  * Stop or a failure), which is when the answer can be saved; the payment
@@ -83,10 +86,12 @@ export class RequestRun {
   private resolveEnded!: () => void;
 
   /** `parentId`: the message the answer hangs off, the question it answers;
-   *  `model`: the model asked. */
+   *  `model`: the model asked; `beside`: another model answers it too, so a
+   *  refusal is why this one failed and never the answer the chat goes on from. */
   constructor(
     readonly parentId?: string,
-    readonly model?: string
+    readonly model?: string,
+    private readonly beside = false
   ) {}
 
   /** Resolves at the first end state (done, stopped or failed); the answer
@@ -164,7 +169,7 @@ export class RequestRun {
       this.update({ phase: "answering", text, ...this.thinkingDuration() });
     },
     onMessageAppend: (message) => {
-      if (message.role === "system") {
+      if (message.role === "system" || (this.beside && DECLINED.test(String(message.content)))) {
         // the SDK's own notes are plain text
         this.finish("failed", { error: String(message.content) });
       } else {

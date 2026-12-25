@@ -166,12 +166,14 @@ export class ChatService {
   ): Promise<Turn> {
     const claim = this.claim(conversationId);
     const branch = this.deps.history.branch(conversationId);
+    const versions = this.deps.history.getThread(conversationId)?.[depth]?.versions;
     return this.answer(
       conversationId,
       claim,
       [model],
       branch.slice(0, depth),
-      parentAt(branch, depth)
+      parentAt(branch, depth),
+      versions?.some((version) => version._modelId !== model.id)
     );
   }
 
@@ -244,10 +246,11 @@ export class ChatService {
     claim: AbortController,
     models: ChatModel[],
     history: Message[],
-    parentId: string
+    parentId: string,
+    beside = models.length > 1
   ): Turn {
     const sent = Date.now();
-    const runs = models.map((model) => new RequestRun(parentId, model.id));
+    const runs = models.map((model) => new RequestRun(parentId, model.id, beside));
     if (claim.signal.aborted) runs.forEach((run) => run.stop());
     this.runs.set(conversationId, runs);
     const transports = this.transports(history, models, runs);

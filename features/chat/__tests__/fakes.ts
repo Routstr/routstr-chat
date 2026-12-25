@@ -39,6 +39,11 @@ export class FakeHistory implements ChatHistory {
     }
   };
 
+  getThread = (conversationId: string) =>
+    this.branch(conversationId).map(({ _prevId }) => ({
+      versions: this.stored.filter((m) => m._prevId === _prevId),
+    }));
+
   /** A chain written earlier, by this app or an old one. */
   seed(conversationId: string, messages: Message[]): void {
     let parent = ROOT;

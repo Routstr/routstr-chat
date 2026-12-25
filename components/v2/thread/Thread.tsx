@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { toast } from "sonner";
 import { useOpenChat } from "../openChat";
 import { useCatalogModels } from "@/features/catalog/view";
-import { useAccountChat, useAsking, useReplyCosts, useReplyTimes, useRuns } from "@/features/chat/view";
+import { DECLINED, useAccountChat, useAsking, useReplyCosts, useReplyTimes, useRuns } from "@/features/chat/view";
 import { useHistory, useThread, type ThreadSlot } from "@/features/history/view";
 import { useTurnActions } from "../useActions";
 import { useAgain } from "../ui";
@@ -21,7 +21,7 @@ import { Mine } from "./mine/Mine";
 import { Tips } from "./Tips";
 import Live from "./Live";
 import { columnsOf, Together, type Column } from "./Together";
-import Trouble, { DECLINED } from "./Trouble";
+import Trouble from "./Trouble";
 import { textOf } from "./content";
 
 const NO_SLOTS: ThreadSlot[] = [];

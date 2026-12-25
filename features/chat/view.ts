@@ -192,4 +192,5 @@ export type { ReplyTime } from "./costs";
 export { editedOf, questionOf } from "./question";
 export type { ChatModel, FileSync, PictureChoice } from "./ports";
 export { DEFAULT_FILE_SERVERS, isPictureType } from "./ports";
+export { DECLINED } from "./run";
 export type { RequestRun, RunSnapshot } from "./run";

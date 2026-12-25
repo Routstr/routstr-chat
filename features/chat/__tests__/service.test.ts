@@ -730,6 +730,28 @@ describe("ChatService: several models at once", () => {
     expect(answered?.content).toBe("from o");
   });
 
+  it("goes on from the answer that came when another model's provider refused, asked again too", async () => {
+    const refusal = { role: "assistant" as const, content: "Your request was denied due to content filtering." };
+    const turn = await chat.send("c", "Q1", model, other);
+    await flush();
+    provider.calls[0].callbacks.onMessageAppend(refusal);
+    provider.calls[0].settle();
+    provider.calls[1].callbacks.onMessageAppend({ role: "assistant", content: "from o" });
+    provider.calls[1].settle();
+    await Promise.all(turn.replies);
+    const quoting = { role: "assistant" as const, content: "It means: denied due to content filtering." };
+    const answers = [refusal, quoting, refusal];
+    for (const [i, answer] of answers.entries()) {
+      const again = await chat.retry("c", 1, model);
+      await flush();
+      provider.calls[2 + i].callbacks.onMessageAppend(answer);
+      provider.calls[2 + i].settle();
+
+      expect((await again.replies[0])?.content).toBe(answer === refusal ? undefined : quoting.content);
+      expect(history.branch("c").at(-1)?.content).toBe(i ? quoting.content : "from o");
+    }
+  });
+
   it("stops every model at Stop, keeping what arrived", async () => {
     const turn = await chat.send("c", "Q1", model, other);
     await flush();

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useOpenChat } from "../openChat";
-import { useAsking } from "@/features/chat/view";
+import { DECLINED, useAsking } from "@/features/chat/view";
 import { useThread } from "@/features/history/view";
 import { NODE_SAYS } from "@/features/payments/view";
 import type { Message } from "@/types/chat";
@@ -18,7 +18,6 @@ import { textOf } from "./content";
 
 type Kind = "stopped" | "lost" | "unsaved" | "noanswer" | "busy" | "funds" | "declined" | "node" | "unknown";
 
-export const DECLINED = /denied due to content filtering/i;
 /** A question with no answer and nothing said about it: the page asking it closed first (a
  *  reload, a crash), and what its request said went with that page. */
 export const UNANSWERED: Message = { role: "system", content: "No answer was kept for this question." };
