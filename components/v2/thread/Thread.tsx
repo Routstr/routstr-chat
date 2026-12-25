@@ -330,14 +330,6 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
     };
   }, [showAway]);
 
-  // one model's turn ended in trouble: its card comes into view, unless you scrolled meanwhile
-  const asked = useRef<string | null>(null);
-  useEffect(() => {
-    if (!liveHere && asked.current === activeConversationId && runs.length === 1 && !userScrolled.current)
-      scroller.current?.querySelector(".rd-sys.is-last")?.scrollIntoView({ block: "nearest" });
-    asked.current = liveHere ? activeConversationId : null;
-    userScrolled.current = false;
-  }, [liveHere, activeConversationId]);
 
   // the composer grew (a longer draft, attachments): the thread gives up the
   // height from its top, so the words you were reading at the end stay put
@@ -419,6 +411,16 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   // a model tried again beside other models' answers answers in its own column
   const tried = runs.length === 1 ? slots.find((s) => s.displayed.role === "assistant" && s.displayed._prevId === runs[0].parentId) : undefined;
   const inColumns = !!tried && !!columnsOf(tried, runs);
+  // one model's turn ended in trouble: its card comes into view, unless you moved on meanwhile
+  const asked = useRef<{ chat: string | null; top?: number } | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    const stayed = tried && tried !== lastSlot ? el?.scrollTop === asked.current?.top : !userScrolled.current;
+    if (!liveHere && asked.current?.chat === activeConversationId && runs.length === 1 && stayed)
+      el?.querySelector(".rd-sys.is-last")?.scrollIntoView({ block: "nearest" });
+    asked.current = liveHere ? { chat: activeConversationId, top: el?.scrollTop } : null;
+    userScrolled.current = false;
+  }, [liveHere, activeConversationId]);
   // an earlier answer tried again and no new one came: why, under the one that stays
   const missed = tried && tried !== lastSlot && !inColumns && !liveHere ? runs[0].getSnapshot() : undefined;
   const why = missed && !missed.message ? notesOf([missed]) : [];
