@@ -180,7 +180,7 @@ export default function Trouble({
         </button>
       );
     }
-  } else if (kind === "noanswer" || many || (kept && kind === "unknown")) {
+  } else if (kind === "noanswer" || (many && kind !== "declined") || (kept && kind === "unknown")) {
     if (!kept) {
       head = "The provider did not answer.";
       sub = many ? `No reply after ${spell(msgs.length)} tries. Another model may answer sooner.` : "Any sats it held come back to your wallet on their own.";

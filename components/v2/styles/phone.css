@@ -187,6 +187,7 @@
     mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0 / .35) calc(var(--top-fade) * .4), #000 var(--top-fade), #000 calc(100% - 22px), transparent 100%);
     scroll-padding-top: var(--top-fade);
   }
+  .room > .panel[data-state="chat"] .thread { scroll-padding-bottom: calc(var(--dock-h, 96px) + var(--s4)); }
   .room > .panel[data-state="chat"] .thread-in { padding-bottom: calc(var(--dock-h, 96px) + var(--s4)); }
   /* the jump disc sits above the floating composer, never on Send */
   .room > .panel[data-state="chat"] .rd-latest { bottom: calc(var(--dock-h, 96px) + var(--s3)); }

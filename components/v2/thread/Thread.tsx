@@ -10,7 +10,7 @@ import { useTurnActions } from "../useActions";
 import { useAgain } from "../ui";
 import { hitIn } from "./hit";
 import { useChatModel } from "../useChatModel";
-import { useNotes } from "./useNotes";
+import { notesOf, useNotes } from "./useNotes";
 import { shortModelName } from "../format";
 import { paints } from "../picker/catalog";
 import { Icon } from "../icons";
@@ -330,9 +330,14 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
     };
   }, [showAway]);
 
+  // one model's turn ended in trouble: its card comes into view, unless you scrolled meanwhile
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (!liveHere) userScrolled.current = false;
-  }, [liveHere]);
+    if (!liveHere && asked.current === activeConversationId && runs.length === 1 && !userScrolled.current)
+      scroller.current?.querySelector(".rd-sys.is-last")?.scrollIntoView({ block: "nearest" });
+    asked.current = liveHere ? activeConversationId : null;
+    userScrolled.current = false;
+  }, [liveHere, activeConversationId]);
 
   // the composer grew (a longer draft, attachments): the thread gives up the
   // height from its top, so the words you were reading at the end stay put
@@ -414,6 +419,9 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
   // a model tried again beside other models' answers answers in its own column
   const tried = runs.length === 1 ? slots.find((s) => s.displayed.role === "assistant" && s.displayed._prevId === runs[0].parentId) : undefined;
   const inColumns = !!tried && !!columnsOf(tried, runs);
+  // an earlier answer tried again and no new one came: why, under the one that stays
+  const missed = tried && tried !== lastSlot && !inColumns && !liveHere ? runs[0].getSnapshot() : undefined;
+  const why = missed && !missed.message ? notesOf([missed]) : [];
   const hideStoredTail =
     !inColumns && liveHere && lastSlot?.displayed.role === "assistant" && streamingText && textOf(lastSlot.displayed.content) === streamingText;
   // a question asked of several models: its answers stay in their columns until the last is in,
@@ -481,8 +489,13 @@ export default function Thread({ loadingFromUrl }: { loadingFromUrl: boolean }) 
             if (textOf(msg.content).trim() === DECLINED)
               return <Trouble key={key} msgs={[msg]} index={depth} isLast={isLast} label={modelName(msg._modelId)} model={fullName(msg._modelId)} versions={{ at: v.vAt, of: v.vOf, go: (d) => onVersion(depth, d) }} onEdit={setEditing} />;
             return (
-              <Answer key={key} msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
-                label={modelName(msg._modelId)} full={fullName(msg._modelId)} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
+              <React.Fragment key={key}>
+                <Answer msg={msg} time={times[msg._eventId]} index={depth} {...v} isLast={isLast} busy={liveHere}
+                  label={modelName(msg._modelId)} full={fullName(msg._modelId)} painted={painted(msg._modelId)} onVersion={onVersion} onRetry={onRetry} onRetryWith={onRetryWith} />
+                {slot === tried && why.length > 0 && (
+                  <Trouble msgs={why} index={depth} isLast label={modelName(runs[0].model)} model={fullName(runs[0].model)} onEdit={setEditing} />
+                )}
+              </React.Fragment>
             );
           })
         )}

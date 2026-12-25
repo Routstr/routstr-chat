@@ -6,7 +6,7 @@
   min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
   overscroll-behavior: contain; padding: var(--s2) 0 0;
   mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 24px), transparent 100%);
-  scroll-padding-top: 24px;
+  scroll-padding-block: 24px;
 }
 .thread-in {
   width: min(100%, var(--column)); margin-inline: auto;
